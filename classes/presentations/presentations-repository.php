@@ -672,18 +672,20 @@ class PresentationsRepository implements Module
 
         $total_sql = "SELECT COUNT(*) FROM {$table} {$where}";
         // phpcs:ignore WordPress.DB.PreparedSQL, WordPress.DB.DirectDatabaseQuery
-        $total = (int) ( $params ? $wpdb->get_var( $wpdb->prepare( $total_sql, $params ) ) : $wpdb->get_var( $total_sql ) );
+        $total  = (int) ( $params ? $wpdb->get_var( $wpdb->prepare( $total_sql, $params ) ) : $wpdb->get_var( $total_sql ) );
+        $failed = self::log_query_error( $total_sql );
 
         $rows_sql = "SELECT * FROM {$table} {$where} ORDER BY `{$orderby}` {$order}, id ASC LIMIT %d OFFSET %d";
         // phpcs:ignore WordPress.DB.PreparedSQL, WordPress.DB.DirectDatabaseQuery
-        $rows = $wpdb->get_results( $wpdb->prepare( $rows_sql, array_merge( $params, [ $per_page, $offset ] ) ), ARRAY_A );
+        $rows   = $wpdb->get_results( $wpdb->prepare( $rows_sql, array_merge( $params, [ $per_page, $offset ] ) ), ARRAY_A );
+        $failed = self::log_query_error( $rows_sql ) || $failed;
 
         $result = [
             'data'  => array_map( [ self::class, 'map_row' ], $rows ?: [] ),
             'total' => $total,
         ];
 
-        if ( self::cache_enabled() ) {
+        if ( self::cache_enabled() && ! $failed ) {
             set_transient( $cache_key, $result, 5 * MINUTE_IN_SECONDS );
         }
 
@@ -744,11 +746,12 @@ class PresentationsRepository implements Module
 
         $rows_sql = "SELECT * FROM {$table} {$where} ORDER BY `{$orderby}` {$order}, id ASC LIMIT %d";
         // phpcs:ignore WordPress.DB.PreparedSQL, WordPress.DB.DirectDatabaseQuery
-        $rows = $wpdb->get_results( $wpdb->prepare( $rows_sql, array_merge( $params, [ $max_rows ] ) ), ARRAY_A );
+        $rows   = $wpdb->get_results( $wpdb->prepare( $rows_sql, array_merge( $params, [ $max_rows ] ) ), ARRAY_A );
+        $failed = self::log_query_error( $rows_sql );
 
         $data = array_map( [ self::class, 'map_row' ], $rows ?: [] );
 
-        if ( self::cache_enabled() && count( $data ) <= self::CACHE_MAX_ROWS ) {
+        if ( self::cache_enabled() && ! $failed && count( $data ) <= self::CACHE_MAX_ROWS ) {
             set_transient( $cache_key, $data, 5 * MINUTE_IN_SECONDS );
         }
 
@@ -766,6 +769,26 @@ class PresentationsRepository implements Module
         $row['id']                    = (int) $row['id'];
         $row['presentationSessionsN'] = ( null === $row['presentationSessionsN'] ) ? null : (int) $row['presentationSessionsN'];
         return $row;
+    }
+
+    /**
+     * Registra no log do PHP o erro da última consulta do `$wpdb`, se houver.
+     * O `$wpdb` só devolve `null` em caso de erro — sem isto uma SQL
+     * incompatível com o banco (ex.: MySQL × MariaDB) vira "nenhum resultado"
+     * em silêncio. Quem chama não deve cachear o resultado quando há erro.
+     *
+     * @return bool true se a última consulta falhou.
+     */
+    private static function log_query_error( string $sql ): bool {
+        global $wpdb;
+
+        if ( '' === $wpdb->last_error ) {
+            return false;
+        }
+
+        // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+        error_log( '[tmsp presentations] ' . $wpdb->last_error . ' | ' . $sql );
+        return true;
     }
 
     /**
@@ -813,14 +836,15 @@ class PresentationsRepository implements Module
 
         // $column vem da whitelist do schema; não há valor de usuário na query.
         // phpcs:ignore WordPress.DB.PreparedSQL, WordPress.DB.DirectDatabaseQuery
-        $raw = $wpdb->get_col( $sql );
+        $raw    = $wpdb->get_col( $sql );
+        $failed = self::log_query_error( $sql );
 
         $values = array_map(
             static fn( $value ) => $numeric ? (int) $value : (string) $value,
             $raw ?: []
         );
 
-        if ( self::cache_enabled() ) {
+        if ( self::cache_enabled() && ! $failed ) {
             set_transient( $cache_key, $values, HOUR_IN_SECONDS );
         }
 

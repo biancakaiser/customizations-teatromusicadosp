@@ -8,8 +8,10 @@
  *
  * Cada coluna filtrada vira `\`col\` IN (%s, %s, ...)` — múltiplos valores numa
  * mesma coluna são combinados em OR; colunas diferentes continuam em AND.
- * Colunas `multi_value` (pessoas) comparam a lista JSON oculta com os valores
- * pedidos via `JSON_OVERLAPS` — também OR entre os valores. A busca livre não
+ * Colunas `multi_value` (pessoas) testam a lista JSON oculta com um
+ * `JSON_CONTAINS` por valor pedido — também OR entre os valores. Portável:
+ * MySQL 5.7+/8 (local) e MariaDB 10.2+ (produção, 11.8). Não usar
+ * `CAST(... AS JSON)` nem `MEMBER OF`, que o MariaDB não tem. A busca livre não
  * varre essas colunas (ver `PresentationsSchema::text_search_keys()`). O
  * intervalo de datas de `PresentationFilters` (`date_from`/`date_to`) vira
  * `\`presentationDate\` >= %s` / `<= %s`, também em AND com o resto.
@@ -54,8 +56,16 @@ final class PresentationFilterClause
                 continue;
             }
             if ( $schema_column->multi_value ) {
-                $clauses[] = "JSON_OVERLAPS(`{$schema_column->list_key()}`, CAST(%s AS JSON))";
-                $params[]  = (string) wp_json_encode( array_map( 'strval', $values ) );
+                $list = $schema_column->list_key();
+                $sub  = [];
+                foreach ( $values as $value ) {
+                    $sub[] = "JSON_CONTAINS(`{$list}`, %s)";
+                    // Mesmos flags da lista gravada (EspetaculoProjector::normalize()),
+                    // para o MariaDB comparar os mesmos bytes (sem "é" de um
+                    // lado e "é" do outro).
+                    $params[] = (string) wp_json_encode( (string) $value, JSON_UNESCAPED_UNICODE );
+                }
+                $clauses[] = '(' . implode( ' OR ', $sub ) . ')';
                 continue;
             }
             $placeholders = implode( ', ', array_fill( 0, count( $values ), $schema_column->placeholder() ) );

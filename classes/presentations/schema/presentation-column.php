@@ -60,7 +60,7 @@ final class PresentationColumn
      * @param bool        $multi_value Lista de valores (ex.: autores de uma peça). A coluna guarda
      *                                 o texto exibido ("A; B"), e a coluna oculta `list_key()`
      *                                 guarda a mesma lista em JSON, usada pelo filtro
-     *                                 (`JSON_OVERLAPS`) e pelos valores distintos (`JSON_TABLE`).
+     *                                 (`JSON_CONTAINS`) e pelos valores distintos (`JSON_TABLE`).
      *                                 Fica fora da busca livre (`text_search_keys()`). A coluna
      *                                 oculta `links_key()` guarda os links das fichas.
      * @param array<string,string> $composite_of Coluna composta (virtual): `coluna multi_value =>

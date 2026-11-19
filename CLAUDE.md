@@ -194,10 +194,16 @@ query Tainacan live. They read the flat, read-only projection table
   `multi_value` columns: the displayed `TEXT` (`"A; B"`, published Pessoas' Nome
   Artístico = post title, alphabetical; unpublished Pessoas are just omitted) plus a
   hidden `{col}_list` JSON array of names and a hidden `{col}_links` JSON array of
-  `[post_name, name]` pairs (only for the links). Filters on them use `JSON_OVERLAPS` on the list
-  (`PresentationFilterClause`), their distinct values come from `JSON_TABLE`
-  (`facet_values()`), and they are excluded from the free-text LIKE search
-  (`PresentationsSchema::text_search_keys()`). Requires MySQL 8.0.17+.
+  `[post_name, name]` pairs (only for the links). Filters on them OR one `JSON_CONTAINS`
+  per value on the list (`PresentationFilterClause`; the value is JSON-encoded with the
+  same `JSON_UNESCAPED_UNICODE` flag the projector stores), their distinct values come
+  from `JSON_TABLE` (`facet_values()`), and they are excluded from the free-text LIKE
+  search (`PresentationsSchema::text_search_keys()`).
+  **Database: local is MySQL 8.0, production (Hostinger) is MariaDB 11.8.** Every SQL
+  here must run on both: no `CAST(... AS JSON)`, `MEMBER OF`, or `INSERT … AS alias`
+  (MySQL-only); `JSON_TABLE` needs MySQL 8.0.4+/MariaDB 10.6+. `$wpdb` swallows SQL
+  errors (a bad query looks like "no results"): the repository logs them
+  (`[tmsp presentations]` in the PHP error log) and doesn't cache the failed result.
   They are **not displayed on their own** (only their 5 filters are): two **composite
   columns** (`PresentationColumn::$composite_of`, virtual — no DB column, excluded from
   `keys()`, which lists stored columns only) show them: `playConception` "Concepção"
