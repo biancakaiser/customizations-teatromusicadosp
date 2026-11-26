@@ -28,12 +28,13 @@ final class TainacanIds
     const MEMBROS     = 9566;
     const FUNCOES     = 9596;
     const MONTAGEM    = 44383;
+    const GENERO      = 60295;
 
     // Taxonomias.
     const TAX_IDIOMA        = 9202;
     const TAX_NACIONALIDADE = 9217;
-    const TAX_GENERO        = 9257;
     const TAX_ESPECIALIDADE = 9348;
+    const TAX_TIPO          = 101608; // Tipo de Espetáculo
 
     // Metadados de Espetáculos.
     const META_ESPETACULO_MONTAGEM = 44408; // Relacionamento → Montagem
@@ -45,12 +46,12 @@ final class TainacanIds
     const META_MONTAGEM_PECA        = 44390; // Relacionamento → Peça
     const META_MONTAGEM_COMPANHIA   = 44393; // Relacionamento → Companhia
     const META_MONTAGEM_IDIOMA      = 44403; // Taxonomia Idioma
-    const META_MONTAGEM_TIPO        = 44416; // Selectbox (Completo / Sessões / Palco e Tela)
+    const META_MONTAGEM_TIPO        = 101609; // Taxonomia Tipo de Espetáculo
     const META_MONTAGEM_TRADUTORES  = 44396; // Relacionamento → Pessoa (múltiplo)
     const META_MONTAGEM_ADAPTADORES = 44399; // Relacionamento → Pessoa (múltiplo)
 
     // Metadados de Peça e Companhia.
-    const META_PECA_GENERO             = 9460; // Taxonomia Gênero
+    const META_PECA_GENERO             = 60334; // Relacionamento → Gênero (coleção)
     const META_PECA_NACIONALIDADE      = 9464; // Taxonomia Nacionalidade
     const META_PECA_AUTORES_MUSICA     = 9469; // Relacionamento → Pessoa (múltiplo)
     const META_PECA_AUTORES_TEXTO      = 10863; // Relacionamento → Pessoa (múltiplo)
@@ -107,9 +108,9 @@ final class TainacanIds
     }
 
     /**
-     * IDs usados pelos componentes Vue.
+     * IDs (e slugs de URL) usados pelos componentes Vue.
      *
-     * @return array<string,array<string,int>>
+     * @return array<string,array<string,int|string>>
      */
     public static function for_js(): array {
         return [
@@ -126,6 +127,12 @@ final class TainacanIds
             'metadata'    => [
                 'membrosElencoPessoa' => self::META_MEMBROS_ELENCO_PESSOA,
                 'membrosElencoFuncao' => self::META_MEMBROS_ELENCO_FUNCAO,
+            ],
+            // 1º segmento da URL das fichas (ver COLLECTION_SLUGS), usado
+            // pelos view modes para achar a Pessoa da página atual e as
+            // Pessoas linkadas em value_as_html.
+            'slugs'       => [
+                'pessoa' => self::COLLECTION_SLUGS[ self::PESSOA ],
             ],
         ];
     }

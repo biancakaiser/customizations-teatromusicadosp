@@ -6,6 +6,7 @@ use TeatroMusicadoSP\Customizations\Contracts\Module;
 use TeatroMusicadoSP\Customizations\Traits\Singleton;
 use TeatroMusicadoSP\Customizations\Settings\Features;
 use TeatroMusicadoSP\Customizations\Settings\SettingsPage;
+use TeatroMusicadoSP\Customizations\Compat\TainacanMetadataRouteFix; // TODO(tainacan-metadata-route): remover
 
 defined( 'ABSPATH' ) or die( 'No script kiddies please!' );
 
@@ -48,6 +49,12 @@ final class Plugin
 
             return;
         }
+
+        // TODO(tainacan-metadata-route): remover quando o Tainacan corrigir a URL de
+        // metadados do bloco Lista de itens (ver classes/compat/tainacan-metadata-route-fix.php).
+        // Fora do registro de features de propósito: conserta o próprio Tainacan,
+        // não é uma customização a ligar/desligar.
+        $this->register_module(TainacanMetadataRouteFix::get_instance());
 
         foreach (Features::get_instance()->enabled_modules() as $module_class) {
             $this->register_module($module_class::get_instance());

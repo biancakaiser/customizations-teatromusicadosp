@@ -27,9 +27,18 @@ final class PresentationsRequest
 
     /**
      * Tamanhos de página aceitos pelo seletor "Resultados por página" (modo
-     * plano e agrupado); `0` = "Sem Paginação".
+     * plano e agrupado); `0` = "Sem Paginação", que só vale no modo agrupado
+     * (ver `NO_PAGINATION`).
      */
     const RESULTS_PER_PAGE_OPTIONS = [ 0, 50, 100, 200, 500, 1000 ];
+
+    /**
+     * Valor de "Sem Paginação" em `RESULTS_PER_PAGE_OPTIONS`. Só é aceito no
+     * modo agrupado: no plano, a tabela inteira (~25 mil linhas) estoura a
+     * memória do PHP e seria inutilizável no navegador — cai para
+     * `DEFAULT_RESULTS_PER_PAGE` (ver `results_per_page_for()`).
+     */
+    const NO_PAGINATION = 0;
 
     /** Tamanho de página padrão quando o visitante não escolheu nenhum. */
     const DEFAULT_RESULTS_PER_PAGE = 100;
@@ -79,14 +88,14 @@ final class PresentationsRequest
 
     /**
      * Tamanho de página do seletor "Resultados por página" (`0` = "Sem
-     * Paginação"), usado pelos dois modos (plano e agrupado). A escolha do
+     * Paginação", só no modo agrupado), usado pelos dois modos. A escolha do
      * visitante (`tap_rpp`) prevalece; na ausência dela, cai para o atributo
      * `per_page` do shortcode só se ele já for um dos valores aceitos —
      * senão (ex.: o padrão antigo, 25), usa `DEFAULT_RESULTS_PER_PAGE`.
      */
     public function results_per_page(): int {
         if ( isset( $this->get[ self::QV_RESULTS_PER_PAGE ] ) ) {
-            $value = (int) $this->get[ self::QV_RESULTS_PER_PAGE ];
+            $value = self::results_per_page_for( (int) $this->get[ self::QV_RESULTS_PER_PAGE ], $this->is_grouped() );
             if ( in_array( $value, self::RESULTS_PER_PAGE_OPTIONS, true ) ) {
                 return $value;
             }
@@ -156,6 +165,16 @@ final class PresentationsRequest
 
     public function is_grouped(): bool {
         return '' !== $this->group();
+    }
+
+    /**
+     * Tamanho de página efetivo para o modo: "Sem Paginação" (`NO_PAGINATION`)
+     * fora do modo agrupado vira `DEFAULT_RESULTS_PER_PAGE`; qualquer outro
+     * valor passa intacto (a whitelist é checada por quem chama). Usado pela
+     * página e pela rota REST plana.
+     */
+    public static function results_per_page_for( int $value, bool $is_grouped ): int {
+        return ( self::NO_PAGINATION === $value && ! $is_grouped ) ? self::DEFAULT_RESULTS_PER_PAGE : $value;
     }
 
     /**

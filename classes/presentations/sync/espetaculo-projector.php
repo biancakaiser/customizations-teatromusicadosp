@@ -17,10 +17,15 @@
  *   - só entra espetáculo `publish` cuja Montagem, Peça, Companhia e Teatro
  *     também estejam `publish` — senão o espetáculo não aparece no resultado e
  *     a linha correspondente deve ser removida da tabela;
- *   - `presentationKind` guarda o valor do Tainacan como está;
+ *   - Idioma, Nacionalidades e Tipo são termos "SIGLA | Nome": a coluna guarda
+ *     o nome (o que vem depois de " | ") e a coluna oculta `{col}_acronym` a
+ *     sigla (NULL se o termo não tem separador) — ver
+ *     `PresentationValue::split_acronym()`; sem outra tradução de valores;
  *   - campo vazio vira NULL (os metadados são obrigatórios no Tainacan);
  *   - valor múltiplo inesperado num campo simples: vale o de menor
  *     `meta_id` / `term_taxonomy_id`;
+ *   - Gênero da Peça: título do item publicado da coleção Gênero que ela
+ *     referencia — Gênero não publicado vira NULL, sem tirar o espetáculo;
  *   - pessoas (autores/arranjadores da Peça, tradutores/adaptadores da
  *     Montagem): Nome Artístico (título) das Pessoas `publish`, em ordem
  *     alfabética — Pessoa não publicada é omitida, sem tirar o espetáculo;
@@ -32,6 +37,7 @@ namespace TeatroMusicadoSP\Customizations\Presentations\Sync;
 
 use TeatroMusicadoSP\Customizations\References\TainacanIds;
 use TeatroMusicadoSP\Customizations\Presentations\Schema\PresentationsSchema;
+use TeatroMusicadoSP\Customizations\Presentations\Rendering\PresentationValue;
 
 defined( 'ABSPATH' ) or die( 'No script kiddies please!' );
 
@@ -83,6 +89,15 @@ final class EspetaculoProjector
                 . " ORDER BY tt.term_taxonomy_id ASC LIMIT 1)";
         };
 
+        // Título do item publicado da coleção `$collection_id` que `$post_alias`
+        // referencia pelo metadado (simples) `$meta_id`; NULL se não houver.
+        $related_title = static function ( string $post_alias, int $meta_id, int $collection_id ) use ( $wpdb, $meta ): string {
+            $post_type = TainacanIds::item_post_type( $collection_id );
+            return "(SELECT rt.post_title FROM {$wpdb->posts} rt"
+                . " WHERE rt.ID = CAST({$meta( $post_alias, $meta_id )} AS UNSIGNED)"
+                . " AND rt.post_type = '{$post_type}' AND rt.post_status = 'publish')";
+        };
+
         // Pessoas publicadas que `$post_alias` referencia pelo metadado (múltiplo)
         // `$meta_id`, em ordem alfabética: "post_name PAIR_SEPARATOR nome",
         // separadas por LIST_SEPARATOR.
@@ -116,7 +131,7 @@ final class EspetaculoProjector
                 pc.ID AS play_id,
                 pc.post_name AS play_slug,
                 pc.post_title AS playName,
-                {$term( 'pc', TainacanIds::TAX_GENERO )} AS playGenre,
+                {$related_title( 'pc', TainacanIds::META_PECA_GENERO, TainacanIds::GENERO )} AS playGenre,
                 {$term( 'pc', TainacanIds::TAX_NACIONALIDADE )} AS playNationality,
                 {$people( 'pc', TainacanIds::META_PECA_AUTORES_TEXTO )} AS playTextAuthors,
                 {$people( 'pc', TainacanIds::META_PECA_AUTORES_MUSICA )} AS playMusicAuthors,
@@ -128,7 +143,7 @@ final class EspetaculoProjector
                 te.ID AS theater_id,
                 te.post_name AS theater_slug,
                 te.post_title AS presentationTheater,
-                {$meta( 'mo', TainacanIds::META_MONTAGEM_TIPO )} AS presentationKind,
+                {$term( 'mo', TainacanIds::TAX_TIPO )} AS presentationKind,
                 {$term( 'mo', TainacanIds::TAX_IDIOMA )} AS presentationLanguage,
                 {$meta( 'e', TainacanIds::META_ESPETACULO_DATA )} AS presentationDate,
                 {$meta( 'e', TainacanIds::META_ESPETACULO_SESSOES )} AS presentationSessionsN,
@@ -195,6 +210,10 @@ final class EspetaculoProjector
                 $row[ $key ]                 = $names ? implode( '; ', $names ) : null;
                 $row[ $column->list_key() ]  = $names ? (string) wp_json_encode( $names, JSON_UNESCAPED_UNICODE ) : null;
                 $row[ $column->links_key() ] = $people ? (string) wp_json_encode( $people, JSON_UNESCAPED_UNICODE ) : null;
+            } elseif ( $column->acronym ) {
+                [ $acronym, $name ]            = PresentationValue::split_acronym( self::to_text( $value ) );
+                $row[ $key ]                   = $name;
+                $row[ $column->acronym_key() ] = $acronym;
             } elseif ( $column->is_numeric() ) {
                 $row[ $key ] = self::to_int( $value );
             } elseif ( $column->is_date() ) {
@@ -210,13 +229,19 @@ final class EspetaculoProjector
     }
 
     /**
-     * Hash do conteúdo (colunas exibidas + IDs de origem + links das Pessoas),
+     * Hash do conteúdo (colunas exibidas + IDs de origem + links das Pessoas +
+     * siglas),
      * usado pela conferência para detectar linhas divergentes.
      *
      * @param array<string,mixed> $row
      */
     public static function hash( array $row ): string {
-        $keys = array_merge( self::SOURCE_KEYS, PresentationsSchema::keys(), array_values( PresentationsSchema::link_columns() ) );
+        $keys = array_merge(
+            self::SOURCE_KEYS,
+            PresentationsSchema::keys(),
+            array_values( PresentationsSchema::link_columns() ),
+            array_values( PresentationsSchema::acronym_columns() )
+        );
 
         $values = [];
         foreach ( $keys as $key ) {

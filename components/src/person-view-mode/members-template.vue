@@ -144,6 +144,7 @@
 
 <script>
 import qs from 'qs';
+import { itemSlugFromUrl } from '../tainacan-ids.js';
 
 export default {
     name: 'MembersTemplate',
@@ -210,7 +211,7 @@ export default {
         },
         /*
          * On a Person single item page, the URL carries that person's slug
-         * (.../pessoas/{slug}/). When present, records/castMembers are scoped
+         * (.../pessoa/{slug}/). When present, records/castMembers are scoped
          * down to that person; outside of a person page this is '' and every
          * record/castMember is shown, matching the plain listing view mode.
          */
@@ -218,11 +219,13 @@ export default {
             if (typeof window == 'undefined' || !window.location || !window.location.pathname)
                 return '';
 
-            const match = window.location.pathname.match(/\/pessoas\/([^/]+)\/?/i);
-            return match ? decodeURIComponent(match[1]).toLowerCase() : '';
+            return itemSlugFromUrl('pessoa', window.location.pathname);
         },
         visibleItems() {
-            if (!this.currentPersonSlug)
+            // Sem a coluna de Elenco entre os displayedMetadata (o composto
+            // só chega se estiver com display = yes na coleção), não há como
+            // saber quem é quem: mostra tudo em vez de esvaziar o grupo.
+            if (!this.currentPersonSlug || !this.castColumn)
                 return this.items || [];
 
             return (this.items || []).filter(item => this.getCastMembers(item).length > 0);
@@ -581,10 +584,7 @@ export default {
             container.innerHTML = personHtml;
 
             return Array.from(container.querySelectorAll('a[href]'))
-                .map(anchor => {
-                    const match = (anchor.getAttribute('href') || '').match(/\/pessoas\/([^/]+)\/?/i);
-                    return match ? decodeURIComponent(match[1]).toLowerCase() : '';
-                })
+                .map(anchor => itemSlugFromUrl('pessoa', anchor.getAttribute('href') || ''))
                 .filter(slug => slug !== '');
         },
         extractCastField(groupElement, labelPattern) {

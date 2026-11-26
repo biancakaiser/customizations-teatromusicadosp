@@ -124,7 +124,15 @@ class PresentationsShortcode implements Module
                     'next'            => __( 'Próxima', 'customizations-teatromusicadosp' ),
                     'expandAll'       => __( 'Expandir todos', 'customizations-teatromusicadosp' ),
                     'collapseAll'     => __( 'Recolher todos', 'customizations-teatromusicadosp' ),
-                    'results'         => __( '%s representações', 'customizations-teatromusicadosp' ),
+                    // Contadores da barra de resultados (mesmos textos do ResultsViewRenderer).
+                    /* translators: %s: total de espetáculos (singular). */
+                    'resultsOne'      => __( '%s espetáculo', 'customizations-teatromusicadosp' ),
+                    /* translators: %s: total de espetáculos. */
+                    'results'         => __( '%s espetáculos', 'customizations-teatromusicadosp' ),
+                    /* translators: %s: soma de representações (singular). */
+                    'sessionsOne'     => __( '%s representação', 'customizations-teatromusicadosp' ),
+                    /* translators: %s: soma de representações. */
+                    'sessions'        => __( '%s representações', 'customizations-teatromusicadosp' ),
                 ],
             ]
         );
@@ -166,6 +174,8 @@ class PresentationsShortcode implements Module
 
         $rows        = [];
         $total       = 0;
+        // Soma de representações (presentationSessionsN) do resultado filtrado inteiro.
+        $sessions    = 0;
         $total_pages = 0;
         $table_html  = '';
         // Contagem de itens do agrupamento ("12 companhias"); vazia no modo plano.
@@ -184,6 +194,7 @@ class PresentationsShortcode implements Module
                 ]
             );
             $total       = count( $rows );
+            $sessions    = PresentationsRepository::sessions_total( $rows );
             $tree        = ( new PresentationGrouper() )->build(
                 $rows,
                 $mode,
@@ -193,39 +204,31 @@ class PresentationsShortcode implements Module
             $total_pages = $paged['total_pages'];
             $table_html  = ResultsContentRenderer::grouped( $rows, $paged['tree'], $mode );
             $group_count_text = $mode->count_text( GroupingMode::group_count( $tree ) );
+            // Linhas e árvore já viraram HTML/contagens: libera a memória antes de
+            // montar a página (com "Sem Paginação" e sem filtros são ~25 mil linhas,
+            // e manter tudo vivo junto ao HTML estoura os 256 MB). O renderer não usa `rows`.
+            unset( $tree, $paged );
+            $rows = [];
         } elseif ( $submitted ) {
+            // Modo plano é sempre paginado: "Sem Paginação" só existe no modo
+            // agrupado (`results_per_page()` já devolve o padrão no lugar do 0).
             $per_page = $request->results_per_page();
+            $result   = PresentationsRepository::get_instance()->query_presentations(
+                [
+                    'page'     => $request->page(),
+                    'per_page' => $per_page,
+                    'orderby'  => $request->orderby(),
+                    'order'    => $request->order(),
+                    'search'   => $request->search(),
+                    'filters'  => $filters,
+                ]
+            );
 
-            // 0 = "Sem Paginação": mesma consulta sem `LIMIT`/`OFFSET` já usada
-            // pelo modo agrupado (mesmo teto de segurança de 10 mil linhas).
-            if ( 0 === $per_page ) {
-                $rows        = PresentationsRepository::get_instance()->query_all_presentations(
-                    [
-                        'orderby' => $request->orderby(),
-                        'order'   => $request->order(),
-                        'search'  => $request->search(),
-                        'filters' => $filters,
-                    ]
-                );
-                $total       = count( $rows );
-                $total_pages = 1;
-            } else {
-                $result = PresentationsRepository::get_instance()->query_presentations(
-                    [
-                        'page'     => $request->page(),
-                        'per_page' => $per_page,
-                        'orderby'  => $request->orderby(),
-                        'order'    => $request->order(),
-                        'search'   => $request->search(),
-                        'filters'  => $filters,
-                    ]
-                );
-
-                $rows        = $result['data'];
-                $total       = $result['total'];
-                $total_pages = (int) ceil( $total / $per_page );
-            }
-            $table_html = ResultsContentRenderer::flat( $rows );
+            $rows        = $result['data'];
+            $total       = $result['total'];
+            $sessions    = $result['sessions'];
+            $total_pages = (int) ceil( $total / $per_page );
+            $table_html  = ResultsContentRenderer::flat( $rows );
         }
 
         $page_url = get_permalink();
@@ -249,6 +252,7 @@ class PresentationsShortcode implements Module
                 'submitted'          => $submitted,
                 'rows'               => $rows,
                 'total'              => $total,
+                'sessions'           => $sessions,
                 'group_count_text'   => $group_count_text,
                 'total_pages'        => $total_pages,
                 'paged'              => $request->page(),

@@ -154,6 +154,11 @@ require_once TMSP_CUSTOMIZATIONS_PATH
 require_once TMSP_CUSTOMIZATIONS_PATH
     . 'classes/blocks/bibliographic.php';
 
+// TODO(tainacan-metadata-route): remover junto com o arquivo quando o Tainacan
+// corrigir a URL de metadados do bloco Lista de itens (ver o docblock do arquivo).
+require_once TMSP_CUSTOMIZATIONS_PATH
+    . 'classes/compat/tainacan-metadata-route-fix.php';
+
 require_once TMSP_CUSTOMIZATIONS_PATH
     . 'classes/Plugin.php';
 

@@ -62,7 +62,7 @@
                         class="conception-list__item"
                         :data-tainacan-item-id="item.id">
                         <a
-                            v-if="item.url"
+                            v-if="item.url && !titleHasOwnLinks"
                             :href="item.url"
                             class="conception-list__title"
                             v-html="getItemTitleHtml(item)" />
@@ -78,11 +78,13 @@
 </template>
 
 <script>
-import { collectionId as tainacanCollectionId } from '../tainacan-ids.js';
+import { collectionId as tainacanCollectionId, itemSlugFromUrl } from '../tainacan-ids.js';
 
 /*
- * Peça e Espetáculos: mesmas coleções usadas em person-template.vue
- * para decidir que ambas as coleções renderizam ConceptionTemplate. O Tainacan
+ * Peça e Montagens: mesmas coleções usadas em person-template.vue
+ * para decidir que ambas as coleções renderizam ConceptionTemplate (Peça pelos
+ * campos Autoria do Texto/da Música e Arranjadores; Montagens por Tradutores e
+ * Adaptadores — de uma Montagem, a lista mostra a Peça montada). O Tainacan
  * (Theme_Helper::get_tainacan_related_items_list()) gera um .wp-block-group e
  * um <h3> por coleção relacionada, sem nenhum filtro para unir grupos de
  * coleções diferentes sob um título comum. Por isso o título é inserido aqui,
@@ -122,6 +124,14 @@ export default {
              * items desta instância pertence sempre ao mesmo campo.
              */
             relatedMetadataId: null,
+            /*
+             * Nome do metadado de Relacionamento do grupo, lido do
+             * <p class="related-items-metadata-label"> que o Tainacan escreve
+             * no mesmo wp-block-group. Necessário porque o campo que liga o
+             * grupo à Pessoa (ex.: Tradutores) em geral NÃO está entre os
+             * displayedMetadata (só vêm os metadados com display = yes).
+             */
+            groupMetadataLabel: '',
             isExpanded: false
         }
     },
@@ -130,15 +140,24 @@ export default {
             ? this.$el.closest('[data-related-metadata-id]')
             : null;
 
-        if (relatedItemsGroupElement)
+        if (relatedItemsGroupElement) {
             this.relatedMetadataId = relatedItemsGroupElement.getAttribute('data-related-metadata-id');
+
+            const metadataLabelElement = relatedItemsGroupElement.querySelector('.related-items-metadata-label');
+            if (metadataLabelElement)
+                this.groupMetadataLabel = (metadataLabelElement.textContent || '').trim();
+
+            // Marca o grupo para o CSS (_template-conception.css), sem
+            // depender do ID da coleção no seletor.
+            relatedItemsGroupElement.classList.add('conception-related-group');
+        }
 
         this.insertSharedConceptionTitle(relatedItemsGroupElement);
     },
     computed: {
         /*
          * Na página de uma Pessoa, a URL carrega o slug dela
-         * (.../pessoas/{slug}/). Usado apenas como fallback, caso
+         * (.../pessoa/{slug}/). Usado apenas como fallback, caso
          * relatedMetadataId não esteja disponível, para identificar qual das
          * colunas de relacionamento da peça de fato liga os items desta
          * lista a esta pessoa (ex: "Tradutor" ou "Arranjador").
@@ -147,14 +166,29 @@ export default {
             if (typeof window == 'undefined' || !window.location || !window.location.pathname)
                 return '';
 
-            const match = window.location.pathname.match(/\/pessoas\/([^/]+)\/?/i);
-            return match ? decodeURIComponent(match[1]).toLowerCase() : '';
+            return itemSlugFromUrl('pessoa', window.location.pathname);
         },
+        /*
+         * Só os Relacionamentos que apontam para Pessoa: numa Montagem, Peça
+         * e Companhia também são Relacionamentos exibidos, mas não são o
+         * campo que ligou o item à Pessoa.
+         */
         relationshipColumns() {
-            return (this.displayedMetadata || []).filter(column => column && column.metadata_type_object && column.metadata_type_object.primitive_type == 'item');
+            return (this.displayedMetadata || []).filter(column => this.isRelationshipTo(column, 'pessoa'));
         },
+        /*
+         * Coluna com o título da peça: o metadado "Título da Peça", se
+         * exibido, ou — numa Montagem — o Relacionamento → Peça (já vem com
+         * o link para a ficha da Peça). Sem nenhum dos dois, o título do
+         * próprio item.
+         */
         titleColumn() {
-            return this.findColumnByPattern(this.displayedMetadata, /titulo.*pec/i);
+            return this.findColumnByPattern(this.displayedMetadata, /titulo.*pec/i)
+                || (this.displayedMetadata || []).find(column => this.isRelationshipTo(column, 'peca'))
+                || false;
+        },
+        titleHasOwnLinks() {
+            return this.isRelationshipTo(this.titleColumn, 'peca');
         },
         /*
          * Campo de relacionamento único desta lista (mesmo campo para todos
@@ -186,7 +220,12 @@ export default {
             return relationshipColumns[0];
         },
         relatedMetadataLabel() {
-            return this.relationshipColumn ? this.relationshipColumn.name : '';
+            const column = this.relationshipColumn;
+
+            if (column && this.relatedMetadataId && String(column.id) == String(this.relatedMetadataId))
+                return column.name;
+
+            return this.groupMetadataLabel || (column ? column.name : '');
         },
         accordionHeaderId() {
             return (this.containerId || 'conception') + '-accordion-header';
@@ -195,14 +234,33 @@ export default {
             return (this.containerId || 'conception') + '-accordion-panel';
         },
         itemsCountLabel() {
-            const count = (this.items || []).length;
+            const count = this.sortedItems.length;
             return count == 1 ? '1 peça' : count + ' peças';
         },
+        /*
+         * Ordenados pelo título e sem repetição: várias Montagens da mesma
+         * Peça (ex.: a mesma tradução remontada) aparecem uma vez só.
+         */
         sortedItems() {
-            return (this.items || []).slice().sort((firstItem, secondItem) => this.compareAlphabetically(
-                this.stripHtml(this.getItemTitleHtml(firstItem)),
-                this.stripHtml(this.getItemTitleHtml(secondItem))
-            ));
+            const seenTitles = {};
+
+            return (this.items || [])
+                .filter(item => {
+                    const titleKey = this.normalizeForMatch(this.stripHtml(this.getItemTitleHtml(item)));
+
+                    if (titleKey === '')
+                        return true;
+
+                    if (seenTitles[titleKey])
+                        return false;
+
+                    seenTitles[titleKey] = true;
+                    return true;
+                })
+                .sort((firstItem, secondItem) => this.compareAlphabetically(
+                    this.stripHtml(this.getItemTitleHtml(firstItem)),
+                    this.stripHtml(this.getItemTitleHtml(secondItem))
+                ));
         }
     },
     methods: {
@@ -210,7 +268,7 @@ export default {
             this.isExpanded = !this.isExpanded;
         },
         /*
-         * Peças e Espetáculos chegam como dois .wp-block-group irmãos,
+         * Peças e Montagens chegam como .wp-block-group irmãos (um por campo),
          * renderizados pelo Tainacan (ver comentário no topo do arquivo).
          * Em vez de reagrupá-los, apenas insere um único título comum antes
          * do primeiro desses grupos a montar. Cada instância de
@@ -220,7 +278,7 @@ export default {
         insertSharedConceptionTitle(groupElement) {
             const collectionId = Number(this.collectionId);
 
-            if (!groupElement || (collectionId !== tainacanCollectionId('peca') && collectionId !== tainacanCollectionId('espetaculos')))
+            if (!groupElement || (collectionId !== tainacanCollectionId('peca') && collectionId !== tainacanCollectionId('montagem')))
                 return;
 
             const relatedItemsList = groupElement.closest('[data-module="related-items-list"]');
@@ -241,6 +299,17 @@ export default {
                 normalized = normalized.normalize('NFD').replace(new RegExp('[\\u0300-\\u036f]', 'g'), '');
 
             return normalized;
+        },
+        /*
+         * Coluna de Relacionamento cuja coleção de destino é a da chave dada
+         * (ver tainacan-ids.js), lida das opções do metadado.
+         */
+        isRelationshipTo(column, collectionKey) {
+            if (!column || !column.metadata_type_object || column.metadata_type_object.primitive_type != 'item')
+                return false;
+
+            const options = column.metadata_type_options || column.metadata_type_object.options || {};
+            return Number(options.collection_id) === tainacanCollectionId(collectionKey);
         },
         findColumnByPattern(columns, pattern) {
             return (columns || []).find(column => {
@@ -263,10 +332,7 @@ export default {
             container.innerHTML = personHtml;
 
             return Array.from(container.querySelectorAll('a[href]'))
-                .map(anchor => {
-                    const match = (anchor.getAttribute('href') || '').match(/\/pessoas\/([^/]+)\/?/i);
-                    return match ? decodeURIComponent(match[1]).toLowerCase() : '';
-                })
+                .map(anchor => itemSlugFromUrl('pessoa', anchor.getAttribute('href') || ''))
                 .filter(slug => slug !== '');
         },
         getItemTitleHtml(item) {

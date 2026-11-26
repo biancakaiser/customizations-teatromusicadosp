@@ -49,9 +49,11 @@ final class PresentationColumn
      * @param bool        $filterable  A coluna aceita um filtro de igualdade.
      * @param bool        $facetable   A coluna ganha um <select> de valores distintos.
      * @param bool        $searchable  O <select> de filtro ganha busca interna (autocomplete).
-     * @param bool        $acronym     Nas tabelas de resultado (plana e agrupada), exibir só a
-     *                                 sigla do valor (ver `PresentationValue::acronym()`) em vez
-     *                                 do valor completo. Não afeta o painel de filtros.
+     * @param bool        $acronym     Valor vindo de um termo "SIGLA | Nome": a coluna guarda o
+     *                                 nome (filtros, busca, ordenação) e a coluna oculta
+     *                                 `acronym_key()` a sigla. Nas tabelas de resultado (plana e
+     *                                 agrupada) exibe só a sigla (ver `PresentationValue::acronym()`).
+     *                                 Não afeta o painel de filtros.
      * @param string|null $combined_label Rótulo do valor combinado na tabela agrupada: o ano
      *                                    extraído de `presentationDate` ("Ano") e a soma de
      *                                    sessões da faixa ("Total").
@@ -140,6 +142,18 @@ final class PresentationColumn
 
     public function links_sql_definition(): string {
         return "`{$this->links_key()}` JSON NULL";
+    }
+
+    /**
+     * Coluna oculta de uma coluna `acronym` com a sigla do termo (o texto antes
+     * de " | "); NULL quando o termo não tem sigla.
+     */
+    public function acronym_key(): string {
+        return "{$this->key}_acronym";
+    }
+
+    public function acronym_sql_definition(): string {
+        return "`{$this->acronym_key()}` VARCHAR(50) NULL";
     }
 
     /**

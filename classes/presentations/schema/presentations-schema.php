@@ -164,6 +164,21 @@ final class PresentationsSchema
     }
 
     /**
+     * Mapa `coluna acronym => coluna oculta com a sigla`.
+     *
+     * @return array<string,string>
+     */
+    public static function acronym_columns(): array {
+        $acronyms = [];
+        foreach ( self::columns() as $key => $column ) {
+            if ( $column->acronym ) {
+                $acronyms[ $key ] = $column->acronym_key();
+            }
+        }
+        return $acronyms;
+    }
+
+    /**
      * Mapa `coluna => rótulo canônico` (idêntico ao antigo `Repository::COLUMNS`).
      *
      * @return array<string,string>
@@ -337,6 +352,9 @@ final class PresentationsSchema
             if ( $column->multi_value ) {
                 $definitions[] = $column->list_sql_definition();
                 $definitions[] = $column->links_sql_definition();
+            }
+            if ( $column->acronym ) {
+                $definitions[] = $column->acronym_sql_definition();
             }
         }
         return $definitions;

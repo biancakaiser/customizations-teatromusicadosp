@@ -151,6 +151,7 @@ final class PresentationsSyncWriter
             PresentationsSchema::keys(),
             array_values( PresentationsSchema::list_columns() ),
             array_values( PresentationsSchema::link_columns() ),
+            array_values( PresentationsSchema::acronym_columns() ),
             EspetaculoProjector::SOURCE_KEYS,
             [ 'source_hash', 'synced_at' ]
         );

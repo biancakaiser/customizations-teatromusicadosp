@@ -29,7 +29,9 @@ environment is the reference. Never write a collection/metadatum ID as a literal
 anywhere else: PHP uses the constants; the Vue bundles read
 `window.TMSP_TAINACAN_IDS` (printed by `TainacanIds::enqueue_for_js()`, wired in
 `RegisterViewModes`) through `components/src/tainacan-ids.js`, lazily. Changing an
-ID in PHP needs no JS rebuild.
+ID in PHP needs no JS rebuild. The same object carries the item-URL slug of Pessoa
+(`slugs.pessoa`, from `COLLECTION_SLUGS`; read with `itemSlugFromUrl()`), and CSS must
+not select by collection ID either (the conception template adds a class to its group).
 
 The audience is researchers and academics using this as a citable archive, not a
 general-public consumer site — favor correctness, data provenance, and stable
@@ -48,7 +50,7 @@ before that check.
 Nothing else in the install depends on this plugin; it depends on Tainacan and,
 loosely, on one Tainacan add-on. Keep these straight, since names are similar:
 
-- **`wp-content/plugins/tainacan/`** — the real, active Tainacan core plugin (v1.2.0).
+- **`wp-content/plugins/tainacan/`** — the real, active Tainacan core plugin (v1.5.0 since 2026-11-20).
   This plugin hooks into its `Tainacan\Entities\*`, `Tainacan\Repositories\*`,
   `Tainacan\Metadata_Types\Metadata_Type` classes, and its action hooks
   `tainacan-register-metadata-type`, `tainacan-register-admin-hooks`,
@@ -93,7 +95,8 @@ loosely, on one Tainacan add-on. Keep these straight, since names are similar:
    `plugins_loaded` cycle — this is deliberate: Tainacan fires
    `tainacan-register-metadata-type` while loading its own main file, before
    `plugins_loaded` runs, so registering it later would miss the hook.
-6. `view-modes/`, `related-items/`, `blocks/bibliographic.php`
+6. `view-modes/`, `related-items/`, `blocks/bibliographic.php`, then
+   `compat/tainacan-metadata-route-fix.php` (temporary, see below)
 7. `classes/Plugin.php`, then `Plugin::get_instance()->register()` — this is what
    defers everything else to `plugins_loaded` → `boot()`.
 
@@ -110,9 +113,10 @@ bootstrapping style.
 | `traits/` | `Singleton` trait |
 | `references/tainacan-ids.php` | Single source of Tainacan collection/taxonomy/metadatum IDs (PHP constants + JS bridge) |
 | `metadata-types/slug-id/` | Custom Tainacan metadata type ("Slug/ID"), extends `Tainacan\Metadata_Types\Metadata_Type` |
-| `view-modes/register-viewmodes.php` | Custom Tainacan "extra view modes" (grouped table) for item-relationship display on Pessoa/Companhia collections |
-| `related-items/pessoa-related-items-order.php` | Reorders related-item groups on Tainacan item pages via `tainacan-fetch-args`/`posts_results` filters |
+| `view-modes/register-viewmodes.php` | Custom Tainacan "extra view modes" (grouped table) for item-relationship display on Pessoa/Companhia collections. On a Pessoa page `person-template.vue` routes each related group by collection: Elenco → members, Peça and **Montagens** (Tradutores/Adaptadores; Espetáculos no longer points to Pessoa) → conception, which lists the Peça title (a Montagem's Peça relationship). Groups only receive metadata with `display = yes`, so the relating field's name comes from the group's `.related-items-metadata-label` |
+| `related-items/pessoa-related-items-order.php` | Reorders related-item groups on Tainacan item pages via `tainacan-fetch-args`/`posts_results` filters (Elenco → Peça → Montagens) |
 | `blocks/bibliographic.php` | Gutenberg block calling `Tainacan\Repositories\Items::get_instance()->fetch()` directly |
+| `compat/tainacan-metadata-route-fix.php` | **Temporary** — TODO(tainacan-metadata-route). Works around a Tainacan 1.5.0 bug: the Items List block with the "Tainacan view modes" layout (related items on Pessoa/Companhia pages, any view mode) requests `/collection/{id}/metadata/&metakey=…` with no `?` → REST 404 → nothing loads. A `rest_pre_dispatch` filter moves the part after `&` into query params and fixes the route. Registered directly in `Plugin::boot()` (not a feature toggle). Remove it, and every `TODO(tainacan-metadata-route)` marker, once Tainacan builds that URL with `?` again — the file's docblock has the check |
 | `presentations/` | The `[teatro_apresentacoes]` feature — largest, most actively developed part of the plugin (see below) |
 
 ## Feature toggles (`settings/`)
@@ -181,8 +185,12 @@ query Tainacan live. They read the flat, read-only projection table
   Companhia and Teatro are also published (otherwise the row is left out). Column
   mapping lives in `sync/espetaculo-projector.php` (one set-based SQL per batch over
   postmeta keyed by metadatum ID + term_relationships, joining Espetáculo → Montagem →
-  Peça/Companhia and Espetáculo → Teatro; Idioma and Tipo are read from the Montagem;
-  `presentationKind` stores the Tainacan value as is). Technical columns
+  Peça/Companhia and Espetáculo → Teatro; Idioma and Tipo (both taxonomies) are read
+  from the Montagem;
+  `playGenre` is the title of the published item of the **Gênero collection** the Peça
+  points to (`META_PECA_GENERO`; it was a taxonomy until 2026-11 — an unpublished Gênero
+  leaves it NULL without dropping the row); `presentationKind` stores the Tainacan value
+  as is). Technical columns
   (`espetaculo_id` UNIQUE upsert key, `legacy_id` = Slug ID, `montagem_id`/
   `montagem_legacy_id`, `play_id`/`company_id`/`theater_id`, `play_slug`/`company_slug`/
   `theater_slug`, `source_hash`, `synced_at`; the source IDs are listed once in
@@ -219,9 +227,17 @@ query Tainacan live. They read the flat, read-only projection table
   `PresentationGrouper::ROW_FIELDS` + `LEAF_FIELDS` key order, and Sessões + Total are
   always the last two columns (renderer). Leaf-row tiebreak is a separate list,
   `PresentationGrouper::LEAF_TIEBREAK` (Ano before Adaptação, chronological).
-  Columns flagged `acronym` (both Nacionalidades, Idioma, Tipo) show only the sigla, also as
-  `<abbr title="full value">PO</abbr>` (`PresentationValue::acronym_html()`) — in the flat
-  table, grouped cells and the grouped band label (`l1['label_html']`).
+  Columns flagged `acronym` (both Nacionalidades, Idioma, Tipo — all Tainacan taxonomies;
+  Tipo is the Montagem's `TAX_TIPO` since 2026-11, formerly a selectbox) come from terms
+  named `SIGLA | Nome`: the projector splits them (`PresentationValue::split_acronym()`, first
+  " | ") — the column stores the **name** (so filters, facets, search and sorting use the
+  name) and the hidden `{col}_acronym` column (`PresentationColumn::acronym_key()`,
+  `PresentationsSchema::acronym_columns()`, part of the hash) the sigla, NULL without a
+  separator. The tables show only the sigla as `<abbr title="Nome">PT</abbr>`
+  (`PresentationValue::acronym_html( $name, $acronym )`; no stored sigla → first 2 chars
+  uppercased, e.g. CSV rows, "Internacional" → "IN") — in the flat table, grouped cells
+  (pre-rendered by the grouper into `l2['html']`/`leaf['html']`) and the grouped band label
+  (`l1['label_html']`).
 
 - `csv` — the mock `data/flat-table.csv` (`seed_from_csv()`), kept as the rollback path.
 
@@ -239,7 +255,7 @@ Sync pieces (`classes/presentations/sync/`):
   `tainacan-deleted-Item_Metadata_Entity`, plus WP `transition_post_status`,
   `untrashed_post`, `deleted_post`, `set_object_terms`, `edited_term`,
   `pre_delete_term`) only mark dirty IDs; `shutdown` resolves term changes to items,
-  Pessoa → Peças/Montagens, Peça/Companhia → Montagens → espetáculos and Teatro →
+  Pessoa → Peças/Montagens, Gênero → Peças, Peça/Companhia → Montagens → espetáculos and Teatro →
   espetáculos (via
   `EspetaculoProjector::items_referencing()`), and recomputes them (>200 IDs → persistent queue +
   `tmsp_presentations_process_queue` single event). Never throws into Tainacan:

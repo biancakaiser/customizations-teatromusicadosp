@@ -11,8 +11,10 @@ import { collectionId as tainacanCollectionId } from '../tainacan-ids.js';
 
 /*
  * Coleções cujos metadados de Relacionamento apontam para Pessoa e aparecem
- * agrupados na seção "Itens relacionados a este" do item de Pessoa (Membros,
- * Peça, Espetáculos). IDs vêm da referência única do plugin
+ * agrupados na seção "Itens relacionados a este" do item de Pessoa: Elenco
+ * (Membros), Peça (Autoria do Texto/da Música, Arranjadores) e Montagens
+ * (Tradutores, Adaptadores — Espetáculos não aponta mais para Pessoa desde a
+ * criação de Montagens). IDs vêm da referência única do plugin
  * (classes/references/tainacan-ids.php), a mesma usada em
  * classes/related-items/pessoa-related-items-order.php, que ordena esses
  * mesmos grupos por coleção.
@@ -43,7 +45,7 @@ export default {
     computed: {
         /*
          * Tainacan monta uma instância Vue independente por coleção
-         * relacionada (cada grupo "Membros"/"Peças"/"Espetáculos" tem seu
+         * relacionada (cada grupo "Elenco"/"Peça"/"Montagens" tem seu
          * próprio data-collection-id), então a prop collectionId já chega
          * aqui identificando de qual coleção relacionada este grupo é.
          */
@@ -53,7 +55,7 @@ export default {
             if (collectionId === tainacanCollectionId('membros'))
                 return MembersTemplate;
 
-            if (collectionId === tainacanCollectionId('peca') || collectionId === tainacanCollectionId('espetaculos'))
+            if (collectionId === tainacanCollectionId('peca') || collectionId === tainacanCollectionId('montagem'))
                 return ConceptionTemplate;
 
             return this.noComponent;

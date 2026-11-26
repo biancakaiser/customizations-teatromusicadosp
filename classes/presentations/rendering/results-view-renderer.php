@@ -35,6 +35,7 @@ final class ResultsViewRenderer
      *   submitted:bool,
      *   rows:array<int,array<string,mixed>>,
      *   total:int,
+     *   sessions:int,
      *   group_count_text:string,
      *   total_pages:int,
      *   paged:int,
@@ -52,6 +53,7 @@ final class ResultsViewRenderer
     public function render( array $ctx ): string {
         $is_grouped  = (bool) $ctx['is_grouped'];
         $total       = (int) $ctx['total'];
+        $sessions    = (int) ( $ctx['sessions'] ?? 0 );
         $total_pages = (int) $ctx['total_pages'];
         $paged       = (int) $ctx['paged'];
         $has_request_orderby = ! empty( $ctx['has_request_orderby'] );
@@ -74,13 +76,26 @@ final class ResultsViewRenderer
             <?php echo $ctx['form_html']; // phpcs:ignore WordPress.Security.EscapeOutput ?>
 
             <div class="teatro-apresentacoes__results-bar">
-                <h3 id="teatro-apresentacoes-count" class="teatro-apresentacoes__count" role="status"<?php echo $submitted ? '' : ' hidden'; ?>>
+                <h3 
+                 class="teatro-apresentacoes__count" role="status"<?php echo $submitted ? '' : ' hidden'; ?>>
                     <?php
                     echo esc_html(
                         sprintf(
-                            /* translators: %s: total de apresentações. */
-                            _n( '%s representação', '%s representações', $total, 'customizations-teatromusicadosp' ),
+                            /* translators: %s: total de espetáculos. */
+                            _n( '%s espetáculo', '%s espetáculos', $total, 'customizations-teatromusicadosp' ),
                             number_format_i18n( $total )
+                        )
+                    );
+                    ?>
+                </h3>
+                <?php // Soma de representações (presentationSessionsN) do resultado filtrado inteiro, ao lado do nº de espetáculos. ?>
+                <h3 id="teatro-apresentacoes-sessions-count" class="teatro-apresentacoes__count" role="status"<?php echo $submitted ? '' : ' hidden'; ?>>
+                    <?php
+                    echo esc_html(
+                        sprintf(
+                            /* translators: %s: soma de representações. */
+                            _n( '%s representação', '%s representações', $sessions, 'customizations-teatromusicadosp' ),
+                            number_format_i18n( $sessions )
                         )
                     );
                     ?>
@@ -145,8 +160,14 @@ final class ResultsViewRenderer
                             form="teatro-apresentacoes-form"
                         >
                             <?php foreach ( PresentationsRequest::RESULTS_PER_PAGE_OPTIONS as $option ) : ?>
-                                <option value="<?php echo esc_attr( (string) $option ); ?>" <?php selected( (int) $ctx['results_per_page'], $option ); ?>>
-                                    <?php echo 0 === $option
+                                <?php
+                                // "Sem Paginação" só no modo agrupado: no plano a opção fica
+                                // escondida e desativada (o JS a reativa ao trocar de modo).
+                                $no_pagination = PresentationsRequest::NO_PAGINATION === $option;
+                                $unavailable   = $no_pagination && ! $is_grouped;
+                                ?>
+                                <option value="<?php echo esc_attr( (string) $option ); ?>" <?php selected( (int) $ctx['results_per_page'], $option ); ?><?php echo $no_pagination ? ' data-grouped-only="1"' : ''; ?><?php echo $unavailable ? ' disabled hidden' : ''; ?>>
+                                    <?php echo $no_pagination
                                         ? esc_html__( 'Sem Paginação', 'customizations-teatromusicadosp' )
                                         : esc_html( number_format_i18n( $option ) ); ?>
                                 </option>

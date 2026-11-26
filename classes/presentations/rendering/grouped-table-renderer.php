@@ -110,12 +110,9 @@ final class GroupedTableRenderer
                                 <?php if ( 0 === $i ) : ?>
                                     <?php foreach ( $identity_keys as $ikey ) : ?>
                                         <?php $value = $l2['identity'][ $ikey ] ?? ''; ?>
-                                        <?php $is_acronym = PresentationsSchema::is_acronym( $ikey ); ?>
                                         <?php
                                         if ( isset( $l2['html'][ $ikey ] ) ) {
-                                            $cell_html = $l2['html'][ $ikey ]; // Composta, já escapada.
-                                        } elseif ( $is_acronym ) {
-                                            $cell_html = PresentationValue::acronym_html( $value );
+                                            $cell_html = $l2['html'][ $ikey ]; // Composta ou sigla, já escapada.
                                         } elseif ( isset( PresentationsSchema::ITEM_LINKS[ $ikey ] ) ) {
                                             $cell_html = PresentationValue::item_link( $value, $l2['links'][ $ikey ] ?? '', PresentationsSchema::ITEM_LINKS[ $ikey ][0] );
                                         } else {
@@ -131,9 +128,7 @@ final class GroupedTableRenderer
                                     <?php $value = (string) $leaf[ $col['field'] ]; ?>
                                     <?php
                                     if ( isset( $leaf['html'][ $col['field'] ] ) ) {
-                                        $cell_html = $leaf['html'][ $col['field'] ]; // Composta, já escapada.
-                                    } elseif ( $col['acronym'] ) {
-                                        $cell_html = PresentationValue::acronym_html( $value );
+                                        $cell_html = $leaf['html'][ $col['field'] ]; // Composta ou sigla, já escapada.
                                     } elseif ( null !== $col['collection'] ) {
                                         $cell_html = PresentationValue::item_link( $value, $leaf['links'][ $col['field'] ] ?? '', $col['collection'] );
                                     } else {

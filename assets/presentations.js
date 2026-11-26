@@ -244,6 +244,7 @@
 		var wrap = root.querySelector('#teatro-apresentacoes-table-wrap');
 		var countEl = root.querySelector('#teatro-apresentacoes-count');
 		var groupCountEl = root.querySelector('#teatro-apresentacoes-group-count');
+		var sessionsCountEl = root.querySelector('#teatro-apresentacoes-sessions-count');
 		if (!wrap) {
 			return;
 		}
@@ -311,12 +312,32 @@
 			}
 		}
 
+		// "Sem Paginação" só existe no modo agrupado: sem agrupamento a opção fica
+		// escondida/desativada e, se estava escolhida, volta ao tamanho padrão
+		// (a tabela plana inteira estoura a memória do PHP no servidor).
+		function syncPageSizeOptions() {
+			if (!resultsPerPageSelect) {
+				return;
+			}
+			var active = !!state.group;
+			var groupedOnly = resultsPerPageSelect.querySelectorAll('option[data-grouped-only]');
+			Array.prototype.forEach.call(groupedOnly, function (opt) {
+				opt.disabled = !active;
+				opt.hidden = !active;
+			});
+			if (!active && state.resultsPerPage === 0) {
+				state.resultsPerPage = DEFAULT_RESULTS_PER_PAGE;
+				resultsPerPageSelect.value = String(DEFAULT_RESULTS_PER_PAGE);
+			}
+		}
+
 		// Ao trocar o agrupamento, as colunas ordenáveis mudam: repopula o
 		// <select> "Ordenado por:" a partir de data-sort-columns e descarta uma
 		// seleção que não exista no novo modo. Sem agrupamento, esconde o campo e
 		// volta à ordem padrão. Só mexe no formulário — não busca.
 		function syncOrderbyOptions() {
 			toggleSortField();
+			syncPageSizeOptions();
 			if (!state.group) {
 				state.orderby = DEFAULT_ORDERBY;
 				state.order = 'ASC';
@@ -393,7 +414,8 @@
 		function buildUrl() {
 			var url = new URL(rest, window.location.origin);
 			url.searchParams.set('page', state.page);
-			url.searchParams.set('per_page', state.resultsPerPage);
+			// Tabela plana é sempre paginada (0 = "Sem Paginação" só no agrupado).
+			url.searchParams.set('per_page', state.resultsPerPage || DEFAULT_RESULTS_PER_PAGE);
 			// Tabela plana: sem ordenação escolhível, o REST usa o padrão.
 			if (state.search) {
 				url.searchParams.set('search', state.search);
@@ -564,8 +586,27 @@
 			window.history.replaceState({}, '', url.toString());
 		}
 
+		// "N espetáculo(s)" ou "N representação(ões)": singular só para 1.
+		function formatCount(n, one, many) {
+			var template = (n === 1 && one) ? one : many;
+			return template.replace('%s', n.toLocaleString());
+		}
+
+		// Contadores da barra de resultados, nos dois modos: nº de espetáculos
+		// (`total`) e soma de representações (`sessions`) do resultado filtrado inteiro.
+		function updateCounts(payload) {
+			if (countEl && i18n.results) {
+				countEl.hidden = false;
+				countEl.textContent = formatCount(payload.total || 0, i18n.resultsOne, i18n.results);
+			}
+			if (sessionsCountEl && i18n.sessions) {
+				sessionsCountEl.hidden = false;
+				sessionsCountEl.textContent = formatCount(payload.sessions || 0, i18n.sessionsOne, i18n.sessions);
+			}
+		}
+
 		// Agrupamento ativo: o servidor monta a árvore e devolve o HTML da
-		// tabela pronto (`{ html, total, group_count_text, total_pages }`); aqui só
+		// tabela pronto (`{ html, total, sessions, group_count_text, total_pages }`); aqui só
 		// trocamos o innerHTML do wrapper (a paginação some).
 		function loadGrouped() {
 			setBusy(true);
@@ -594,10 +635,7 @@
 					setupGroupAccordion(wrap);
 					setupToggleAll(root);
 					renderPagination(payload.total_pages);
-					if (countEl && i18n.results) {
-						countEl.hidden = false;
-						countEl.textContent = i18n.results.replace('%s', (payload.total || 0).toLocaleString());
-					}
+					updateCounts(payload);
 					// Nº de itens do agrupamento, já formatado pelo servidor ("12 companhias").
 					if (groupCountEl) {
 						groupCountEl.textContent = payload.group_count_text || '';
@@ -635,10 +673,7 @@
 					wrap.innerHTML = payload.html;
 					setupToggleAll(root);
 					renderPagination(payload.total_pages);
-					if (countEl && i18n.results) {
-						countEl.hidden = false;
-						countEl.textContent = i18n.results.replace('%s', (payload.total || 0).toLocaleString());
-					}
+					updateCounts(payload);
 					if (groupCountEl) {
 						groupCountEl.hidden = true;
 					}
@@ -715,7 +750,8 @@
 			});
 		}
 
-		// Seletor "Resultados por página" (existe nos dois modos): trocar o
+		// Seletor "Resultados por página" (existe nos dois modos; "Sem Paginação"
+		// só no agrupado, ver syncPageSizeOptions): trocar o
 		// valor recarrega na hora, como um clique de paginação — não é um campo
 		// de filtro, é navegação, então não precisa esperar o submit do form.
 		if (resultsPerPageSelect) {

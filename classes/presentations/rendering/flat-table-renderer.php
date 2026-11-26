@@ -99,8 +99,8 @@ final class FlatTableRenderer
             return PresentationValue::composite_html( $row, $column );
         }
 
-        if ( PresentationsSchema::is_acronym( $key ) ) {
-            return PresentationValue::acronym_html( $value );
+        if ( null !== $column && $column->acronym ) {
+            return PresentationValue::acronym_html( $value, $row[ $column->acronym_key() ] ?? null );
         }
 
         return esc_html( ( null === $value || '' === $value ) ? '—' : (string) $value );

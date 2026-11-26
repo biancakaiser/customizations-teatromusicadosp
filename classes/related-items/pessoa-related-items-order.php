@@ -11,7 +11,7 @@ defined( 'ABSPATH' ) or die( 'No script kiddies please!' );
 
 /**
  * O Tainacan não oferece um argumento nativo para ordenar os GRUPOS de itens
- * relacionados exibidos em um item (ex: "Membros", "Peças", "Espetáculos"),
+ * relacionados exibidos em um item (ex: "Elenco", "Peça", "Montagens"),
  * apenas os itens dentro de cada grupo (via orderby/order de
  * tainacan_the_related_items). A ordem dos grupos vem de quais metadados de
  * Relacionamento (apontando para a coleção Pessoa) o Tainacan encontra,
@@ -63,12 +63,14 @@ class PessoaRelatedItemsOrder implements Module
 
     /**
      * IDs das coleções donas dos metadados de Relacionamento, na ordem
-     * desejada de exibição dos grupos.
+     * desejada de exibição dos grupos. Montagens (Tradutores, Adaptadores)
+     * ocupa o lugar de Espetáculos, que não aponta mais para Pessoa desde a
+     * criação de Montagens.
      */
     const COLLECTIONS_ORDER = [
         TainacanIds::MEMBROS,
         TainacanIds::PECA,
-        TainacanIds::ESPETACULOS,
+        TainacanIds::MONTAGEM,
     ];
 
     public function register(): void {

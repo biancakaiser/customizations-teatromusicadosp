@@ -15,7 +15,8 @@
  *           'links'    => [ '<col>' => '<post_name>' , ... ] (colunas de identidade
  *                         em `PresentationsSchema::ITEM_LINKS`),
  *           'html'     => [ '<col>' => '<HTML escapado>' , ... ] (colunas de identidade
- *                         compostas, ex.: Concepção — o texto puro fica em `identity`),
+ *                         compostas, ex.: Concepção, e de sigla, ex.: Nac. — o texto
+ *                         puro fica em `identity`),
  *           'total'    => (int) soma de presentationSessionsN do bloco l2,
  *           'leaves'   => [ '<valores das leaf_columns, unidos por |>' => [
  *               '<campo>' => ..., (só os de `leaf_columns`, ver `field_for()`:
@@ -26,7 +27,8 @@
  *               'links'    => [ '<campo>' => '<post_name>' , ... ] (campos de
  *                             colunas em `PresentationsSchema::ITEM_LINKS`),
  *               'html'     => [ '<campo>' => '<HTML escapado>' , ... ] (campos de
- *                             colunas compostas: conception|adaptation),
+ *                             colunas compostas: conception|adaptation; e de sigla:
+ *                             kind|language|play_nationality|company_nationality),
  *           ] ],
  *       ] ],
  *   ] ]
@@ -205,6 +207,9 @@ final class PresentationGrouper
                 $leaf[ $field ] = 'year' === $field
                     ? PresentationValue::year_of( $row[ $column ] ?? null )
                     : PresentationValue::non_empty( $row[ $column ] ?? '' );
+                if ( null !== $composite && $composite->acronym ) {
+                    $leaf_html[ $field ] = PresentationValue::acronym_html( $row[ $column ] ?? '', $row[ $composite->acronym_key() ] ?? null );
+                }
             }
 
             if ( ! isset( $tree[ $l1_name ] ) ) {
@@ -215,9 +220,10 @@ final class PresentationGrouper
                 foreach ( $mode->l1_label_fields as $field ) {
                     $raw          = $row[ $field ] ?? '';
                     $is_acronym   = PresentationsSchema::is_acronym( $field );
-                    $parts[]      = $l1_labels[ $field ] . ': ' . ( $is_acronym ? PresentationValue::acronym( $raw ) : PresentationValue::non_empty( $raw ) );
+                    $acronym      = $is_acronym ? ( $row[ PresentationsSchema::column( $field )->acronym_key() ] ?? null ) : null;
+                    $parts[]      = $l1_labels[ $field ] . ': ' . ( $is_acronym ? PresentationValue::acronym( $raw, $acronym ) : PresentationValue::non_empty( $raw ) );
                     $parts_html[] = esc_html( $l1_labels[ $field ] . ': ' )
-                        . ( $is_acronym ? PresentationValue::acronym_html( $raw ) : esc_html( PresentationValue::non_empty( $raw ) ) );
+                        . ( $is_acronym ? PresentationValue::acronym_html( $raw, $acronym ) : esc_html( PresentationValue::non_empty( $raw ) ) );
                     $l1_sort[ $field ] = trim( (string) $raw );
                 }
                 $l1_sort[ $mode->l1_key ] = $l1_name;
@@ -242,6 +248,9 @@ final class PresentationGrouper
                         continue;
                     }
                     $identity[ $field ] = trim( (string) ( $row[ $field ] ?? '' ) );
+                    if ( null !== $composite && $composite->acronym ) {
+                        $identity_html[ $field ] = PresentationValue::acronym_html( $identity[ $field ], $row[ $composite->acronym_key() ] ?? null );
+                    }
                 }
                 $tree[ $l1_name ]['l2'][ $l2_name ] = [
                     'identity' => $identity,

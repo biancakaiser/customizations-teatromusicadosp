@@ -3,8 +3,9 @@
  * Sincronização incremental Tainacan → tabela plana, por hooks.
  *
  * Os hooks só anotam IDs "sujos" durante a requisição; no `shutdown` eles são
- * resolvidos para IDs de espetáculos (Pessoa → Peça/Montagem; Peça/Companhia →
- * Montagem → Espetáculo; Teatro → Espetáculo) e recalculados uma única vez cada
+ * resolvidos para IDs de espetáculos (Pessoa → Peça/Montagem; Gênero → Peça;
+ * Peça/Companhia → Montagem → Espetáculo; Teatro → Espetáculo) e recalculados
+ * uma única vez cada
  * (`PresentationsSyncWriter`). Assim, salvar um item — que no Tainacan
  * dispara um evento por metadado — custa uma projeção, e a ordem entre a
  * gravação do item e a dos seus metadados não importa.
@@ -37,7 +38,7 @@ class PresentationsSync implements Module
     const LAST_RUN_OPTION = 'tmsp_pres_sync_last_hook';
 
     /** @var array<string,array<int,true>> bucket => [ID => true] */
-    private $dirty = [ 'espetaculos' => [], 'montagem' => [], 'peca' => [], 'companhia' => [], 'teatro' => [], 'pessoa' => [], 'terms' => [] ];
+    private $dirty = [ 'espetaculos' => [], 'montagem' => [], 'peca' => [], 'companhia' => [], 'teatro' => [], 'pessoa' => [], 'genero' => [], 'terms' => [] ];
 
     /** @var bool */
     private $shutdown_registered = false;
@@ -158,7 +159,7 @@ class PresentationsSync implements Module
 
     /**
      * Anota um post se ele for item de Espetáculos, Montagem, Peça, Companhia,
-     * Teatro ou Pessoa.
+     * Teatro, Pessoa ou Gênero.
      */
     private function mark_post( int $post_id, ?string $post_type = null ): void {
         if ( $post_id <= 0 ) {
@@ -230,7 +231,7 @@ class PresentationsSync implements Module
      */
     private function resolve_dirty(): array {
         $dirty       = $this->dirty;
-        $this->dirty = [ 'espetaculos' => [], 'montagem' => [], 'peca' => [], 'companhia' => [], 'teatro' => [], 'pessoa' => [], 'terms' => [] ];
+        $this->dirty = [ 'espetaculos' => [], 'montagem' => [], 'peca' => [], 'companhia' => [], 'teatro' => [], 'pessoa' => [], 'genero' => [], 'terms' => [] ];
 
         $projector = new EspetaculoProjector();
 
@@ -260,6 +261,13 @@ class PresentationsSync implements Module
                         $dirty[ $bucket ][ $id ] = true;
                     }
                 }
+            }
+        }
+
+        // Gênero → peças que o referenciam; seguem a cadeia abaixo.
+        if ( $dirty['genero'] ) {
+            foreach ( $projector->items_referencing( TainacanIds::PECA, TainacanIds::META_PECA_GENERO, array_keys( $dirty['genero'] ) ) as $id ) {
+                $dirty['peca'][ $id ] = true;
             }
         }
 
@@ -303,6 +311,7 @@ class PresentationsSync implements Module
             TainacanIds::item_post_type( TainacanIds::COMPANHIA )   => 'companhia',
             TainacanIds::item_post_type( TainacanIds::TEATRO )      => 'teatro',
             TainacanIds::item_post_type( TainacanIds::PESSOA )      => 'pessoa',
+            TainacanIds::item_post_type( TainacanIds::GENERO )      => 'genero',
         ];
     }
 
@@ -312,7 +321,7 @@ class PresentationsSync implements Module
             [
                 TainacanIds::taxonomy( TainacanIds::TAX_IDIOMA ),
                 TainacanIds::taxonomy( TainacanIds::TAX_NACIONALIDADE ),
-                TainacanIds::taxonomy( TainacanIds::TAX_GENERO ),
+                TainacanIds::taxonomy( TainacanIds::TAX_TIPO ),
             ],
             true
         );

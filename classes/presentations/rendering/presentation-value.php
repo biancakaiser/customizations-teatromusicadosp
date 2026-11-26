@@ -52,26 +52,58 @@ final class PresentationValue
         return '—';
     }
 
+    /** Separa a sigla do nome nos termos das colunas `acronym` ("PT | Português"). */
+    const ACRONYM_SEPARATOR = ' | ';
+
     /**
-     * Sigla de um valor de idioma/nacionalidade para exibição nas tabelas de
-     * resultado. Espera o valor no formato "XY - Nome" (ex.: "EN - English") e
-     * devolve só o "XY"; quando o valor não segue esse formato, usa os dois
-     * primeiros caracteres em maiúsculas (ex.: "English" → "EN"). "—" se vazio.
+     * Divide um termo "SIGLA | Nome" (Idioma, Nacionalidade, Tipo) na primeira
+     * ocorrência de `ACRONYM_SEPARATOR`: `[sigla, nome]`. Sem separador (ou com
+     * sigla/nome vazio): `[null, valor inteiro]`. Vazio: `[null, null]`.
+     * Usado pela projeção: o nome vai para a coluna (filtros, busca, ordenação)
+     * e a sigla para a coluna oculta `PresentationColumn::acronym_key()`.
      *
      * @param mixed $value
+     * @return array{0:?string,1:?string}
      */
-    public static function acronym( $value ): string {
+    public static function split_acronym( $value ): array {
         $value = trim( (string) $value );
         if ( '' === $value ) {
+            return [ null, null ];
+        }
+
+        $sep = strpos( $value, self::ACRONYM_SEPARATOR );
+        if ( false !== $sep ) {
+            $acronym = trim( substr( $value, 0, $sep ) );
+            $name    = trim( substr( $value, $sep + strlen( self::ACRONYM_SEPARATOR ) ) );
+            if ( '' !== $acronym && '' !== $name ) {
+                return [ $acronym, $name ];
+            }
+        }
+
+        return [ null, $value ];
+    }
+
+    /**
+     * Sigla exibida nas tabelas de resultado para um valor de coluna `acronym`:
+     * a sigla gravada (`$acronym`, vinda do termo "SIGLA | Nome") como está;
+     * sem ela, os dois primeiros caracteres do nome em maiúsculas (ex.:
+     * "Internacional" → "IN"). "—" se vazio.
+     *
+     * @param mixed $value
+     * @param mixed $acronym
+     */
+    public static function acronym( $value, $acronym = null ): string {
+        $value = trim( (string) $value );
+        if ( '' === $value || '—' === $value ) {
             return '—';
         }
 
-        $sep = strpos( $value, ' - ' );
-        if ( false !== $sep && $sep > 0 ) {
-            return strtoupper( trim( substr( $value, 0, $sep ) ) );
+        $acronym = trim( (string) $acronym );
+        if ( '' !== $acronym ) {
+            return $acronym;
         }
 
-        return strtoupper( mb_substr( $value, 0, 2 ) );
+        return mb_strtoupper( mb_substr( $value, 0, 2 ) );
     }
 
     /**
@@ -83,18 +115,19 @@ final class PresentationValue
     }
 
     /**
-     * HTML (já escapado) da sigla de um idioma/nacionalidade (`acronym()`) com o
-     * valor completo no `<abbr title>` — ex.: "Portuguesa" →
-     * `<abbr title="Portuguesa">PO</abbr>`. Vazio (ou já "—"): "—", sem `<abbr>`.
+     * HTML (já escapado) da sigla (`acronym()`) com o nome no `<abbr title>` —
+     * ex.: "Portuguesa" + "PT" → `<abbr title="Portuguesa">PT</abbr>`. Vazio
+     * (ou já "—"): "—", sem `<abbr>`.
      *
      * @param mixed $value
+     * @param mixed $acronym
      */
-    public static function acronym_html( $value ): string {
+    public static function acronym_html( $value, $acronym = null ): string {
         $value = trim( (string) $value );
         if ( '' === $value || '—' === $value ) {
             return esc_html( '—' );
         }
-        return self::abbr( self::acronym( $value ), $value );
+        return self::abbr( self::acronym( $value, $acronym ), $value );
     }
 
     /**

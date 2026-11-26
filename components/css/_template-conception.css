@@ -6,8 +6,10 @@ lista os títulos das peças relacionadas. Mesmo comportamento de
 accordion (aria-expanded + height 0 -> auto) usado em
 company-accordion (_template-members.css).
 ============================================================ */
-.wp-block-tainacan-related-items .wp-block-group[data-related-collection-id="3415"] .wp-block-tainacan-dynamic-items-list,
-.wp-block-tainacan-related-items .wp-block-group[data-related-collection-id="3922"] .wp-block-tainacan-dynamic-items-list {
+/* Grupos de Peça e Montagens: a classe é posta pelo próprio
+   conception-template.vue no mount, para o seletor não depender do ID das
+   coleções (que muda entre ambientes). */
+.wp-block-tainacan-related-items .wp-block-group.conception-related-group .wp-block-tainacan-dynamic-items-list {
   margin: 0;
 }
 

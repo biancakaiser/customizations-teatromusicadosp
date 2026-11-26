@@ -57,7 +57,10 @@ class PresentationsRepository implements Module
     //        com texto exibido + lista JSON `{col}_list` para os filtros.
     // 2.3.0: links para as fichas do Tainacan — colunas técnicas play_slug/
     //        company_slug/theater_slug e links JSON `{col}_links` das pessoas.
-    const SCHEMA_VERSION = '2.3.0';
+    // 2.4.0: Idioma/Nacionalidade/Tipo vêm de termos "SIGLA | Nome" — a coluna
+    //        guarda o nome e a coluna oculta `{col}_acronym` a sigla; Tipo vira
+    //        taxonomia.
+    const SCHEMA_VERSION = '2.4.0';
 
     /** Opção com a fonte dos dados da tabela: SOURCE_CSV | SOURCE_TAINACAN. */
     const SOURCE_OPTION   = 'tmsp_presentations_source';
@@ -424,7 +427,8 @@ class PresentationsRepository implements Module
     /**
      * Argumentos `page`/`per_page` compartilhados pelas duas rotas (a plana e
      * a agrupada) — `per_page` é o seletor "Resultados por página" visível
-     * nos dois modos; `0` significa "Sem Paginação".
+     * nos dois modos; `0` significa "Sem Paginação", que a rota plana troca
+     * pelo tamanho padrão (só o modo agrupado aceita).
      *
      * @return array<string,array<string,mixed>>
      */
@@ -540,6 +544,7 @@ class PresentationsRepository implements Module
             [
                 'html'        => $html,
                 'total'       => count( $rows ),
+                'sessions'    => self::sessions_total( $rows ),
                 // Itens distintos do agrupamento no resultado filtrado inteiro (não só na página).
                 'group_count_text' => $mode->count_text( GroupingMode::group_count( $tree ) ),
                 'total_pages' => $paged['total_pages'],
@@ -559,45 +564,34 @@ class PresentationsRepository implements Module
      * (`ResultsContentRenderer::flat()`) — o cliente só troca `innerHTML`.
      */
     public function rest_get_presentations( \WP_REST_Request $request ): \WP_REST_Response {
-        $per_page = (int) $request['per_page'];
+        // Rota plana é sempre paginada: "Sem Paginação" (0) só existe no modo
+        // agrupado — a tabela plana inteira estoura a memória do PHP.
+        $per_page = PresentationsRequest::results_per_page_for( (int) $request['per_page'], false );
         $orderby  = (string) $request['orderby'];
         $order    = strtoupper( (string) $request['order'] ) === 'DESC' ? 'DESC' : 'ASC';
         $search   = trim( (string) $request['search'] );
         $filters  = PresentationFilters::from_rest_request( $request );
 
-        // 0 = "Sem Paginação": mesma consulta sem `LIMIT`/`OFFSET` do modo
-        // agrupado (mesmo teto de segurança, `MAX_ROWS`).
-        if ( 0 === $per_page ) {
-            $rows        = $this->query_all_presentations(
-                [
-                    'orderby' => $orderby,
-                    'order'   => $order,
-                    'search'  => $search,
-                    'filters' => $filters,
-                ]
-            );
-            $total       = count( $rows );
-            $total_pages = 1;
-        } else {
-            $result = $this->query_presentations(
-                [
-                    'page'     => max( 1, (int) $request['page'] ),
-                    'per_page' => $per_page,
-                    'orderby'  => $orderby,
-                    'order'    => $order,
-                    'search'   => $search,
-                    'filters'  => $filters,
-                ]
-            );
-            $rows        = $result['data'];
-            $total       = $result['total'];
-            $total_pages = (int) ceil( $total / $per_page );
-        }
+        $result = $this->query_presentations(
+            [
+                'page'     => max( 1, (int) $request['page'] ),
+                'per_page' => $per_page,
+                'orderby'  => $orderby,
+                'order'    => $order,
+                'search'   => $search,
+                'filters'  => $filters,
+            ]
+        );
+        $rows        = $result['data'];
+        $total       = $result['total'];
+        $sessions    = $result['sessions'];
+        $total_pages = (int) ceil( $total / $per_page );
 
         $response = new \WP_REST_Response(
             [
                 'html'        => ResultsContentRenderer::flat( $rows ),
                 'total'       => $total,
+                'sessions'    => $sessions,
                 'total_pages' => $total_pages,
             ],
             200
@@ -617,7 +611,7 @@ class PresentationsRepository implements Module
      * a versão do schema e dos dados, então qualquer sincronização invalida).
      *
      * @param array $args page, per_page, orderby, order, search, filters (um `PresentationFilters` já pronto)
-     * @return array{data:array<int,array<string,mixed>>,total:int}
+     * @return array{data:array<int,array<string,mixed>>,total:int,sessions:int} `sessions` = soma de presentationSessionsN do resultado filtrado inteiro
      */
     public function query_presentations( array $args ): array {
         global $wpdb;
@@ -661,7 +655,8 @@ class PresentationsRepository implements Module
             )
         );
         $cached = self::cache_enabled() ? get_transient( $cache_key ) : false;
-        if ( is_array( $cached ) ) {
+        // Transient gravado antes de existir `sessions` conta como miss.
+        if ( is_array( $cached ) && isset( $cached['sessions'] ) ) {
             return $cached;
         }
 
@@ -670,10 +665,14 @@ class PresentationsRepository implements Module
         $params = $clause['params'];
         $where  = '' !== $clause['sql'] ? ( 'WHERE ' . $clause['sql'] ) : '';
 
-        $total_sql = "SELECT COUNT(*) FROM {$table} {$where}";
+        // Total de linhas e soma de representações do resultado filtrado inteiro
+        // (não só da página) numa única consulta.
+        $total_sql = "SELECT COUNT(*) AS total, COALESCE(SUM(presentationSessionsN), 0) AS sessions FROM {$table} {$where}";
         // phpcs:ignore WordPress.DB.PreparedSQL, WordPress.DB.DirectDatabaseQuery
-        $total  = (int) ( $params ? $wpdb->get_var( $wpdb->prepare( $total_sql, $params ) ) : $wpdb->get_var( $total_sql ) );
-        $failed = self::log_query_error( $total_sql );
+        $totals   = $params ? $wpdb->get_row( $wpdb->prepare( $total_sql, $params ), ARRAY_A ) : $wpdb->get_row( $total_sql, ARRAY_A );
+        $total    = (int) ( $totals['total'] ?? 0 );
+        $sessions = (int) ( $totals['sessions'] ?? 0 );
+        $failed   = self::log_query_error( $total_sql );
 
         $rows_sql = "SELECT * FROM {$table} {$where} ORDER BY `{$orderby}` {$order}, id ASC LIMIT %d OFFSET %d";
         // phpcs:ignore WordPress.DB.PreparedSQL, WordPress.DB.DirectDatabaseQuery
@@ -681,8 +680,9 @@ class PresentationsRepository implements Module
         $failed = self::log_query_error( $rows_sql ) || $failed;
 
         $result = [
-            'data'  => array_map( [ self::class, 'map_row' ], $rows ?: [] ),
-            'total' => $total,
+            'data'     => array_map( [ self::class, 'map_row' ], $rows ?: [] ),
+            'total'    => $total,
+            'sessions' => $sessions,
         ];
 
         if ( self::cache_enabled() && ! $failed ) {
@@ -693,10 +693,26 @@ class PresentationsRepository implements Module
     }
 
     /**
+     * Soma de representações (`presentationSessionsN`, NULL conta 0) de um
+     * conjunto completo de linhas — o contador "N representações" dos caminhos
+     * que já têm todas as linhas (modo agrupado).
+     *
+     * @param array<int,array<string,mixed>> $rows
+     */
+    public static function sessions_total( array $rows ): int {
+        $sum = 0;
+        foreach ( $rows as $row ) {
+            $sum += (int) ( $row['presentationSessionsN'] ?? 0 );
+        }
+        return $sum;
+    }
+
+    /**
      * Todas as linhas que satisfazem os filtros, sem paginação — usado pelo
      * modo agrupado (onde os grupos podem cruzar páginas e a tabela precisa do
      * conjunto completo antes de `GroupedPager` cortar em páginas) e pela
-     * opção "Sem Paginação" do seletor "Resultados por página" no modo plano.
+     * opção "Sem Paginação" do seletor "Resultados por página" (só no modo
+     * agrupado; o plano é sempre paginado, ver `PresentationsRequest::NO_PAGINATION`).
      * Teto de segurança: nunca devolve mais que `MAX_ROWS` linhas; resultados
      * maiores que `CACHE_MAX_ROWS` não são cacheados.
      *
@@ -748,8 +764,14 @@ class PresentationsRepository implements Module
         // phpcs:ignore WordPress.DB.PreparedSQL, WordPress.DB.DirectDatabaseQuery
         $rows   = $wpdb->get_results( $wpdb->prepare( $rows_sql, array_merge( $params, [ $max_rows ] ) ), ARRAY_A );
         $failed = self::log_query_error( $rows_sql );
+        // O $wpdb guarda uma 2ª cópia do resultado em `last_result` (~75 MB com
+        // ~25 mil linhas) até a próxima consulta: libera já, depois de ler o
+        // `last_error` acima. Sem isso a página agrupada "Sem Paginação" sem
+        // filtros estoura os 256 MB.
+        $wpdb->flush();
 
         $data = array_map( [ self::class, 'map_row' ], $rows ?: [] );
+        unset( $rows );
 
         if ( self::cache_enabled() && ! $failed && count( $data ) <= self::CACHE_MAX_ROWS ) {
             set_transient( $cache_key, $data, 5 * MINUTE_IN_SECONDS );
