@@ -129,6 +129,8 @@ register_activation_hook(
 
 require_once TMSP_CUSTOMIZATIONS_PATH
     . 'classes/metadata-types/register-metadatas.php';
+require_once TMSP_CUSTOMIZATIONS_PATH
+    . 'classes/metadata-types/slug-id/slug-id-auto-assign.php';
     
 /*
 * Precisa ser registrado imediatamente (fora do ciclo 'plugins_loaded') porque

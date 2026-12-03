@@ -104,18 +104,28 @@
 	gap: 1rem 0.8rem;
 }
 
-/* Cards de filtros por contexto (Peça / Espetáculo): empilhados até tablet,
-   lado a lado a partir do breakpoint de desktop do Blocksy (1000px). */
+/* Cards de filtros por contexto (Peça / Montagem). Sem breakpoint: ficam
+   lado a lado quando os dois cabem na largura mínima (Peça com 3 filtros por
+   linha, Montagem com 4 de 200px na 2ª linha), e o 2º desce para a linha de
+   baixo quando não cabem. Lado a lado, o espaço que sobra vai 1:3, então o
+   card Montagem fica sempre maior. */
 .teatro-apresentacoes__filter-groups {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
+	display: flex;
+	flex-wrap: wrap;
 	gap: 0.6rem;
 }
 
-@media (min-width: 1000px) {
-	.teatro-apresentacoes__filter-groups {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
+.teatro-apresentacoes__filter-groups > .teatro-apresentacoes__section--filters {
+	min-width: 0;
+}
+
+.teatro-apresentacoes__filter-groups > .teatro-apresentacoes__section--filters:first-child {
+	flex: 1 1 auto;
+}
+
+.teatro-apresentacoes__filter-groups > .teatro-apresentacoes__section--filters:nth-child(2) {
+	/* 4 × 200px (linha mais cheia) + 3 espaços + padding e borda do card. */
+	flex: 3 1 calc(800px + 3rem + 2.4rem + 2px);
 }
 
 /* 2.2 Busca por texto ------------------------------------------------------ */
@@ -206,9 +216,54 @@
 	gap: 0.6rem 1rem;
 }
 
+/* Card Peça: 3 filtros por linha (2 linhas), colunas iguais de no mínimo
+   200px que se alargam juntas quando um rótulo é maior. Abaixo de 800px não
+   cabem 3 colunas: volta à quebra de linha comum. */
+@media (min-width: 800px) {
+	.teatro-apresentacoes__section--filters:first-child .teatro-apresentacoes__filters {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(200px, 1fr));
+	}
+}
+
+/* Card Montagem: 3 filtros na 1ª linha e 4 na 2ª, cada linha dividida em
+   partes iguais (grade de 12 colunas: 3 × 4 e 4 × 3), com o mesmo espaçamento
+   do card Peça. Abaixo de 800px volta à quebra de linha comum. */
+@media (min-width: 800px) {
+	.teatro-apresentacoes__section--filters:nth-child(2) .teatro-apresentacoes__filters {
+		display: grid;
+		grid-template-columns: repeat(12, minmax(0, 1fr));
+	}
+
+	.teatro-apresentacoes__section--filters:nth-child(2) .teatro-apresentacoes__filter-field {
+		grid-column: span 3;
+	}
+
+	.teatro-apresentacoes__section--filters:nth-child(2) .teatro-apresentacoes__filter-field:nth-child(-n + 3) {
+		grid-column: span 4;
+	}
+}
+
+
+
 .teatro-apresentacoes__filter-field {
 	position: relative;
-	flex: 0 1 auto;
+	/* Largura mínima de 200px (alinha 3+ filtros por linha em cada card Peça /
+	   Espetáculo); rótulos maiores alargam o filtro até caberem inteiros, sem
+	   passar da largura do card. */
+	flex: 0 0 auto;
+	min-width: 200px;
+	max-width: 100%;
+}
+
+/* O rótulo ocupa o espaço livre do botão, mantendo contador e seta sempre à
+   direita; só é cortado com reticências se não couber na largura do card. */
+.teatro-apresentacoes__filter-label {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 /* Gatilho (<summary>) com seta própria no lugar do marcador nativo. */
@@ -247,6 +302,7 @@
 
 /* Selo com a quantidade de valores marcados. */
 .teatro-apresentacoes__filter-count {
+	flex: none;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -257,6 +313,11 @@
 	color: #fff;
 	font-size: 0.75em;
 	font-weight: 700;
+}
+
+/* `display: inline-flex` acima anularia o `hidden` nativo (contador zerado). */
+.teatro-apresentacoes__filter-count[hidden] {
+	display: none;
 }
 
 /* Painel suspenso com as opções. */
@@ -706,8 +767,14 @@
 		gap: 0.6rem;
 	}
 
+	.teatro-apresentacoes__filter-groups > .teatro-apresentacoes__section--filters:nth-child(n) {
+		flex: 1 1 100%;
+	}
+
 	.teatro-apresentacoes__filter-field {
+		flex: 0 0 auto;
 		width: 100%;
+		min-width: 0;
 	}
 
 	.teatro-apresentacoes__filter-panel {

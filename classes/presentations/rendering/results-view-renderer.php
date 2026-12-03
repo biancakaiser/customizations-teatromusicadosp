@@ -18,6 +18,14 @@ defined( 'ABSPATH' ) or die( 'No script kiddies please!' );
 
 final class ResultsViewRenderer
 {
+    /**
+     * Contador de espetáculos ("N espetáculos") da barra de resultados.
+     * Desativado por ora a pedido (2026-12-02): não é renderizado, e o JS já
+     * ignora o elemento ausente. Os contadores de representações e do
+     * agrupamento seguem ativos. Para reativar, volte para `true`.
+     */
+    const SHOW_TOTAL_COUNT = false;
+
     /** @var string */
     private $rest_url;
 
@@ -76,6 +84,7 @@ final class ResultsViewRenderer
             <?php echo $ctx['form_html']; // phpcs:ignore WordPress.Security.EscapeOutput ?>
 
             <div class="teatro-apresentacoes__results-bar">
+                <?php if ( self::SHOW_TOTAL_COUNT ) : ?>
                 <h3 
                  class="teatro-apresentacoes__count" role="status"<?php echo $submitted ? '' : ' hidden'; ?>>
                     <?php
@@ -88,6 +97,7 @@ final class ResultsViewRenderer
                     );
                     ?>
                 </h3>
+                <?php endif; ?>
                 <?php // Soma de representações (presentationSessionsN) do resultado filtrado inteiro, ao lado do nº de espetáculos. ?>
                 <h3 id="teatro-apresentacoes-sessions-count" class="teatro-apresentacoes__count" role="status"<?php echo $submitted ? '' : ' hidden'; ?>>
                     <?php

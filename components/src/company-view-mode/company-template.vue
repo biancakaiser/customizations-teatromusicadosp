@@ -181,7 +181,7 @@ export default {
             return (this.items || []).length;
         },
         recordCountLabel() {
-            return this.recordCount == 1 ? '1 vínculo registrado' : this.recordCount + ' vínculos registrados';
+            return this.recordCount == 1 ? '1 temporada registrada' : this.recordCount + ' temporadas registradas';
         },
         /*
          * Cada registro de this.items já corresponde a um único período (uma

@@ -264,7 +264,7 @@ export default {
         },
         collectionSummaryLabel() {
             const companyLabel = this.companyCount == 1 ? '1 companhia' : this.companyCount + ' companhias';
-            const recordLabel = this.recordCount == 1 ? '1 vínculo registrado' : this.recordCount + ' vínculos registrados';
+            const recordLabel = this.recordCount == 1 ? '1 temporada registrada' : this.recordCount + ' temporadas registradas';
             return companyLabel + ' · ' + recordLabel;
         },
         /*
@@ -381,7 +381,7 @@ export default {
             return (this.containerId || 'professional-history') + '-company-panel-' + groupKey;
         },
         getRecordCountLabel(count) {
-            return count == 1 ? '1 vínculo' : count + ' vínculos';
+            return count == 1 ? '1 temporada' : count + ' temporadas';
         },
         findColumnByPattern(columns, pattern) {
             return (columns || []).find(column => {

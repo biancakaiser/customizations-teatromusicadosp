@@ -5,6 +5,7 @@ namespace TeatroMusicadoSP\Customizations\Settings;
 use TeatroMusicadoSP\Customizations\Traits\Singleton;
 use TeatroMusicadoSP\Customizations\Blocks\Bibliographic;
 use TeatroMusicadoSP\Customizations\MetadataTypes\RegisterMetadatas;
+use TeatroMusicadoSP\Customizations\MetadataTypes\SlugId\SlugIdAutoAssign;
 use TeatroMusicadoSP\Customizations\Presentations\PresentationsPage;
 use TeatroMusicadoSP\Customizations\Presentations\PresentationsRepository;
 use TeatroMusicadoSP\Customizations\Presentations\PresentationsShortcode;
@@ -55,7 +56,7 @@ final class Features
     public function definitions(): array
     {
         return array(
-            'metadata_types'      => array( 'modules' => array( RegisterMetadatas::class ) ),
+            'metadata_types'      => array( 'modules' => array( RegisterMetadatas::class, SlugIdAutoAssign::class ) ),
             'view_modes'          => array( 'modules' => array( RegisterViewModes::class ) ),
             'related_items_order' => array( 'modules' => array( PessoaRelatedItemsOrder::class ) ),
             'bibliographic'       => array( 'modules' => array( Bibliographic::class ) ),
