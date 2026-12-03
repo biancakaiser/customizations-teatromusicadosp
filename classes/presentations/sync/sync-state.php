@@ -28,7 +28,7 @@ final class SyncState
     /**
      * Registra uma execução no log (mais recente primeiro).
      *
-     * @param string              $origin  backfill | hook | queue | cron | manual | cli | rollback
+     * @param string              $origin  backfill | hook | queue | cron | manual | cli | rollback | cache
      * @param array<string,mixed> $data    contagens, amostras de IDs, erro…
      */
     public static function log( string $origin, array $data ): void {

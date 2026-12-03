@@ -127,6 +127,11 @@ final class TainacanIds
             'metadata'    => [
                 'membrosElencoPessoa' => self::META_MEMBROS_ELENCO_PESSOA,
                 'membrosElencoFuncao' => self::META_MEMBROS_ELENCO_FUNCAO,
+                // View mode Peça (play-viewmode): Montagens agrupadas por
+                // Companhia, com Idioma e Tipo de Espetáculo.
+                'montagemCompanhia'   => self::META_MONTAGEM_COMPANHIA,
+                'montagemIdioma'      => self::META_MONTAGEM_IDIOMA,
+                'montagemTipo'        => self::META_MONTAGEM_TIPO,
             ],
             // 1º segmento da URL das fichas (ver COLLECTION_SLUGS), usado
             // pelos view modes para achar a Pessoa da página atual e as

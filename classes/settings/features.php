@@ -6,7 +6,6 @@ use TeatroMusicadoSP\Customizations\Traits\Singleton;
 use TeatroMusicadoSP\Customizations\Blocks\Bibliographic;
 use TeatroMusicadoSP\Customizations\MetadataTypes\RegisterMetadatas;
 use TeatroMusicadoSP\Customizations\MetadataTypes\SlugId\SlugIdAutoAssign;
-use TeatroMusicadoSP\Customizations\Presentations\PresentationsPage;
 use TeatroMusicadoSP\Customizations\Presentations\PresentationsRepository;
 use TeatroMusicadoSP\Customizations\Presentations\PresentationsShortcode;
 use TeatroMusicadoSP\Customizations\Presentations\Sync\PresentationsReconciler;
@@ -18,16 +17,19 @@ use TeatroMusicadoSP\Customizations\ViewModes\RegisterViewModes;
 defined( 'ABSPATH' ) or die( 'No script kiddies please!' );
 
 /**
- * Catálogo das funcionalidades que podem ser ligadas/desligadas na página de
- * configurações, e leitura do estado salvo.
+ * Módulos do plugin: os centrais, sempre ativos, e as poucas funcionalidades
+ * que o admin pode ligar/desligar na página de configurações.
  *
- * O estado vive numa única option (array `chave => 0|1`). Uma chave ausente
- * vale "desligado": a instalação nova começa com tudo desligado e o admin
- * escolhe o que aplicar. Instalações que já rodavam o plugin antes desta
- * página existir recebem tudo ligado uma única vez (ver maybe_migrate()).
+ * Com o site em produção, só ficam opcionais as funcionalidades que podem ser
+ * desligadas sem quebrar o site nem derrubar o desempenho: o bloco "Como
+ * citar" e a sincronização automática com o Tainacan (modo manutenção — a
+ * tabela de apresentações para de receber dados do Tainacan). Todo o resto
+ * (tipo Slug/ID, modos de visualização, ordem dos relacionados, tabela, cache,
+ * REST e shortcode de apresentações) é sempre registrado.
  *
- * Sub-opções só valem quando a funcionalidade-mãe está ligada:
- * is_enabled( 'presentations_rest' ) já embute essa checagem.
+ * O estado vive numa única option (array `chave => 0|1`); chave ausente vale
+ * "desligado". Chaves de versões anteriores que ainda estejam salvas são
+ * ignoradas e somem no próximo salvamento (ver sanitize()).
  */
 final class Features
 {
@@ -35,76 +37,61 @@ final class Features
 
     const OPTION = 'tmsp_customizations_features';
 
-    /** Ligar o shortcode, a REST ou a sincronização exige a tabela; ver sanitize(). */
-    const TABLE_KEY = 'presentations_table';
+    /** Bloco "Como citar". */
+    const BIBLIOGRAPHIC_KEY = 'bibliographic';
 
-    /** Sincronização Tainacan → tabela (hooks + conferência a cada 3 dias). */
+    /** Sincronização automática Tainacan → tabela (hooks + conferência a cada 3 dias). */
     const SYNC_KEY = 'presentations_sync';
 
     /** @var array<string,int>|null Estado salvo, em cache na requisição. */
     private $state = null;
 
     /**
-     * Estrutura das funcionalidades: módulos que cada uma registra e suas
-     * sub-opções. Sem textos traduzíveis de propósito — esta classe é lida no
-     * carregamento do arquivo principal, antes do 'init' (rótulos e descrições
-     * ficam em SettingsPage). Módulos vão como nome de classe para só serem
-     * instanciados quando a funcionalidade estiver ligada.
+     * Módulos sempre registrados (com o Tainacan ativo). Vão como nome de
+     * classe para só serem instanciados em Plugin::boot().
      *
-     * @return array<string,array<string,mixed>>
+     * @return string[]
      */
-    public function definitions(): array
+    public function core_modules(): array
     {
         return array(
-            'metadata_types'      => array( 'modules' => array( RegisterMetadatas::class, SlugIdAutoAssign::class ) ),
-            'view_modes'          => array( 'modules' => array( RegisterViewModes::class ) ),
-            'related_items_order' => array( 'modules' => array( PessoaRelatedItemsOrder::class ) ),
-            'bibliographic'       => array( 'modules' => array( Bibliographic::class ) ),
-            'presentations'       => array(
-                'modules'  => array( PresentationsRepository::class, PresentationsReconciler::class ),
-                'children' => array(
-                    'presentations_shortcode'  => array( 'modules' => array( PresentationsShortcode::class ) ),
-                    'presentations_rest'       => array( 'modules' => array() ),
-                    'presentations_admin_page' => array( 'modules' => array( PresentationsPage::class ) ),
-                    self::TABLE_KEY            => array( 'modules' => array() ),
-                    self::SYNC_KEY             => array( 'modules' => array( PresentationsSync::class ) ),
-                ),
-            ),
+            RegisterMetadatas::class,
+            SlugIdAutoAssign::class,
+            RegisterViewModes::class,
+            PessoaRelatedItemsOrder::class,
+            PresentationsRepository::class,
+            PresentationsReconciler::class,
+            PresentationsShortcode::class,
         );
     }
 
     /**
-     * Todas as chaves (funcionalidades e sub-opções).
+     * Funcionalidades opcionais e os módulos que cada uma registra. Sem textos
+     * traduzíveis de propósito — esta classe é lida no carregamento do arquivo
+     * principal, antes do 'init' (rótulos e descrições ficam em SettingsPage).
+     *
+     * @return array<string,array{modules:string[]}>
+     */
+    public function definitions(): array
+    {
+        return array(
+            self::BIBLIOGRAPHIC_KEY => array( 'modules' => array( Bibliographic::class ) ),
+            self::SYNC_KEY          => array( 'modules' => array( PresentationsSync::class ) ),
+        );
+    }
+
+    /**
+     * Chaves das funcionalidades opcionais.
      *
      * @return string[]
      */
     public function keys(): array
     {
-        $keys = array();
-        foreach ( $this->definitions() as $key => $definition ) {
-            $keys[] = $key;
-            foreach ( array_keys( $definition['children'] ?? array() ) as $child ) {
-                $keys[] = $child;
-            }
-        }
-        return $keys;
+        return array_keys( $this->definitions() );
     }
 
     /**
-     * Sub-opção -> funcionalidade-mãe.
-     */
-    private function parent_of( string $key ): ?string
-    {
-        foreach ( $this->definitions() as $parent => $definition ) {
-            if ( isset( $definition['children'][ $key ] ) ) {
-                return $parent;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Estado salvo, sem aplicar a regra da mãe.
+     * Estado salvo, como está na option.
      *
      * @return array<string,int>
      */
@@ -126,8 +113,7 @@ final class Features
     }
 
     /**
-     * A funcionalidade (ou sub-opção) está ligada? Uma sub-opção só conta se a
-     * mãe também estiver ligada.
+     * A funcionalidade opcional está ligada?
      */
     public function is_enabled( string $key ): bool
     {
@@ -142,34 +128,22 @@ final class Features
      */
     public function is_enabled_in( array $state, string $key ): bool
     {
-        $parent = $this->parent_of( $key );
-        if ( null !== $parent && ! $this->is_enabled_in( $state, $parent ) ) {
-            return false;
-        }
-
         return ! empty( $state[ $key ] );
     }
 
     /**
-     * Classes dos módulos a registrar, conforme o estado atual.
+     * Classes dos módulos a registrar: os centrais e os das funcionalidades
+     * opcionais ligadas.
      *
      * @return string[]
      */
     public function enabled_modules(): array
     {
-        $modules = array();
+        $modules = $this->core_modules();
 
         foreach ( $this->definitions() as $key => $definition ) {
-            if ( ! $this->is_enabled( $key ) ) {
-                continue;
-            }
-
-            $modules = array_merge( $modules, $definition['modules'] );
-
-            foreach ( $definition['children'] ?? array() as $child_key => $child ) {
-                if ( $this->is_enabled( $child_key ) ) {
-                    $modules = array_merge( $modules, $child['modules'] );
-                }
+            if ( $this->is_enabled( $key ) ) {
+                $modules = array_merge( $modules, $definition['modules'] );
             }
         }
 
@@ -177,9 +151,7 @@ final class Features
     }
 
     /**
-     * Normaliza o que veio do formulário: só chaves conhecidas, sempre 0|1, e
-     * o banco de dados é forçado quando o shortcode, a REST ou a sincronização
-     * estão ligados (todos usam a tabela).
+     * Normaliza o que veio do formulário: só chaves conhecidas, sempre 0|1.
      *
      * @param mixed $input
      * @return array<string,int>
@@ -191,10 +163,6 @@ final class Features
 
         foreach ( $this->keys() as $key ) {
             $clean[ $key ] = empty( $input[ $key ] ) ? 0 : 1;
-        }
-
-        if ( $clean['presentations'] && ( $clean['presentations_shortcode'] || $clean['presentations_rest'] || $clean[ self::SYNC_KEY ] ) ) {
-            $clean[ self::TABLE_KEY ] = 1;
         }
 
         return $clean;
@@ -236,18 +204,24 @@ final class Features
     }
 
     /**
-     * Hook de ativação: começa com tudo desligado (sem sobrescrever uma
-     * escolha anterior, caso o plugin seja reativado).
+     * Hook de ativação: "Como citar" ligado e sincronização desligada — ela é
+     * ligada pela carga inicial a partir do Tainacan (botão na página de
+     * configurações). Não sobrescreve uma escolha anterior, caso o plugin seja
+     * reativado. A tabela de apresentações é sempre criada.
      */
     public static function on_activation(): void
     {
         $features = self::get_instance();
 
-        add_option( self::OPTION, $features->all( 0 ) );
+        add_option(
+            self::OPTION,
+            array(
+                self::BIBLIOGRAPHIC_KEY => 1,
+                self::SYNC_KEY          => 0,
+            )
+        );
         $features->flush();
 
-        if ( $features->is_enabled( self::TABLE_KEY ) ) {
-            PresentationsRepository::install();
-        }
+        PresentationsRepository::install();
     }
 }

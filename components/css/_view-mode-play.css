@@ -1,0 +1,19 @@
+/*
+ * Roteador de estilos do view mode "Peça" (play-viewmode).
+ * O accordion por Companhia reaproveita o markup de members-template.vue
+ * (company-accordion, skeleton-bar), cujos estilos estão em
+ * _template-members.css; a lista de Montagens tem estilos próprios
+ * (ver components/src/play-view-mode/settings-template.vue).
+ */
+@import url("_template-members.css");
+@import url("_template-settings.css");
+
+.tainacan-item-section--items-related-to-this .related-items-view-more-link,
+.tainacan-item-section--items-related-to-this .wp-block-spacer,
+.tainacan-item-section--items-related-to-this #tainacan-item-items-related-to-this-label {
+    display: none;
+}
+
+.tainacan-item-single-page .tainacan-item-section.tainacan-item-section--items-related-to-this {
+    margin-bottom: 0;
+}

@@ -13,8 +13,10 @@ use TeatroMusicadoSP\Customizations\Presentations\Sync\SyncState;
 defined( 'ABSPATH' ) or die( 'No script kiddies please!' );
 
 /**
- * Página "Configurações > Teatro Musicado SP": liga e desliga as
- * funcionalidades do plugin (ver Features).
+ * Página "Espetáculos" (item próprio no menu lateral do painel): liga e desliga as
+ * funcionalidades opcionais do plugin (ver Features — só "Como citar" e a
+ * sincronização automática; os demais módulos estão sempre ativos), mostra o
+ * estado da sincronização e oferece a limpeza do cache das consultas.
  *
  * É registrada antes da checagem do Tainacan em Plugin::boot() — assim ela
  * continua acessível (somente leitura) mesmo com o Tainacan inativo.
@@ -27,6 +29,12 @@ final class SettingsPage implements Module
     const OPTION_GROUP  = 'tmsp_customizations_settings';
     const CAPABILITY    = 'manage_options';
     const ASSET_HANDLE  = 'tmsp-customizations-settings';
+
+    /** admin-post: apaga o cache (transients) das consultas de apresentações. */
+    const CLEAR_CACHE_ACTION = 'tmsp_presentations_clear_cache';
+
+    /** Parâmetro do redirecionamento após limpar o cache (nº de consultas removidas). */
+    const CACHE_CLEARED_ARG = 'tmsp_cache_cleared';
 
     public function register(): void
     {
@@ -43,17 +51,28 @@ final class SettingsPage implements Module
             10,
             2
         );
+        add_action( 'admin_post_' . self::CLEAR_CACHE_ACTION, array( $this, 'handle_clear_cache' ) );
     }
 
     public function add_menu(): void
     {
-        add_options_page(
-            __( 'Teatro Musicado SP', 'customizations-teatromusicadosp' ),
-            __( 'Teatro Musicado SP', 'customizations-teatromusicadosp' ),
+        add_menu_page(
+            __( 'Espetáculos', 'customizations-teatromusicadosp' ),
+            __( 'Espetáculos', 'customizations-teatromusicadosp' ),
             self::CAPABILITY,
             self::PAGE_SLUG,
-            array( $this, 'render' )
+            array( $this, 'render' ),
+            'dashicons-database',
+            26
         );
+    }
+
+    /**
+     * Endereço da página no painel.
+     */
+    public static function url(): string
+    {
+        return admin_url( 'admin.php?page=' . self::PAGE_SLUG );
     }
 
     public function register_setting(): void
@@ -77,7 +96,7 @@ final class SettingsPage implements Module
      */
     public function add_action_link( array $links ): array
     {
-        $url = admin_url( 'options-general.php?page=' . self::PAGE_SLUG );
+        $url = self::url();
 
         array_unshift(
             $links,
@@ -93,7 +112,7 @@ final class SettingsPage implements Module
 
     public function enqueue_assets( string $hook_suffix ): void
     {
-        if ( 'settings_page_' . self::PAGE_SLUG !== $hook_suffix ) {
+        if ( 'toplevel_page_' . self::PAGE_SLUG !== $hook_suffix ) {
             return;
         }
 
@@ -106,19 +125,14 @@ final class SettingsPage implements Module
             array(),
             (string) filemtime( $path . 'settings.css' )
         );
-        wp_enqueue_script(
-            self::ASSET_HANDLE,
-            $url . 'settings.js',
-            array(),
-            (string) filemtime( $path . 'settings.js' ),
-            true
-        );
     }
 
     /**
-     * Ao salvar: desligar Apresentações (ou só o banco/cache) limpa os
-     * transients; ligar o banco cria/popula a tabela na hora. Os dados da
-     * tabela nunca são apagados.
+     * Ao salvar: (des)agenda a conferência a cada 3 dias conforme a
+     * sincronização. Ao religá-la, a próxima conferência é antecipada para
+     * daqui a 1 minuto (fora desta requisição): enquanto esteve desligada os
+     * hooks não rodaram, e as edições feitas no Tainacan nesse intervalo só
+     * chegam à tabela por uma conferência completa.
      *
      * @param mixed $old_value
      * @param mixed $new_value
@@ -131,40 +145,69 @@ final class SettingsPage implements Module
         $old = is_array( $old_value ) ? $old_value : array();
         $new = is_array( $new_value ) ? $new_value : array();
 
-        $was_on = $features->is_enabled_in( $old, Features::TABLE_KEY );
-        $is_on  = $features->is_enabled_in( $new, Features::TABLE_KEY );
+        $resumed = ! $features->is_enabled_in( $old, Features::SYNC_KEY )
+            && $features->is_enabled_in( $new, Features::SYNC_KEY );
 
-        if ( $was_on && ! $is_on ) {
-            $this->clear_presentations_cache();
-        } elseif ( ! $was_on && $is_on ) {
-            PresentationsRepository::install();
+        if ( $resumed && PresentationsReconciler::sync_active() ) {
+            wp_clear_scheduled_hook( PresentationsReconciler::RECONCILE_EVENT );
+            wp_schedule_event(
+                time() + MINUTE_IN_SECONDS,
+                PresentationsReconciler::SCHEDULE,
+                PresentationsReconciler::RECONCILE_EVENT
+            );
         }
 
-        // Agenda (ou remove) a conferência a cada 3 dias conforme a sincronização.
         PresentationsReconciler::ensure_schedule();
     }
 
     /**
-     * Apaga os transients das apresentações (consultas, facetas e trava de
-     * instalação). Todos usam o prefixo tmsp_pres_, exceto a trava.
+     * Botão "Limpar cache das consultas": apaga os transients das consultas
+     * e invalida as chaves já calculadas (a versão dos dados faz parte de
+     * todas elas — cobre também um object cache persistente). A tabela, o
+     * schema e a trava de instalação não são tocados; o cache continua ligado
+     * e é refeito nas próximas consultas.
      */
-    private function clear_presentations_cache(): void
+    public function handle_clear_cache(): void
+    {
+        if ( ! current_user_can( self::CAPABILITY ) ) {
+            wp_die( esc_html__( 'Sem permissão.', 'customizations-teatromusicadosp' ), 403 );
+        }
+        check_admin_referer( self::CLEAR_CACHE_ACTION );
+
+        $cleared = $this->clear_presentations_cache();
+        PresentationsRepository::bump_data_version();
+        SyncState::log( 'cache', array( 'cleared' => $cleared ) );
+
+        wp_safe_redirect( add_query_arg( self::CACHE_CLEARED_ARG, $cleared, self::url() ) );
+        exit;
+    }
+
+    /**
+     * Apaga os transients das apresentações (consultas e facetas, prefixo
+     * tmsp_pres_).
+     *
+     * @return int Quantas consultas em cache foram removidas.
+     */
+    private function clear_presentations_cache(): int
     {
         global $wpdb;
 
-        $patterns = array(
-            $wpdb->esc_like( '_transient_tmsp_pres_' ) . '%',
-            $wpdb->esc_like( '_transient_timeout_tmsp_pres_' ) . '%',
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery
+        $cleared = (int) $wpdb->query(
+            $wpdb->prepare(
+                "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s",
+                $wpdb->esc_like( '_transient_tmsp_pres_' ) . '%'
+            )
         );
+        $wpdb->query(
+            $wpdb->prepare(
+                "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s",
+                $wpdb->esc_like( '_transient_timeout_tmsp_pres_' ) . '%'
+            )
+        );
+        // phpcs:enable
 
-        foreach ( $patterns as $pattern ) {
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-            $wpdb->query(
-                $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $pattern )
-            );
-        }
-
-        delete_transient( PresentationsRepository::INSTALL_LOCK );
+        return $cleared;
     }
 
     /**
@@ -177,45 +220,13 @@ final class SettingsPage implements Module
         $d = 'customizations-teatromusicadosp';
 
         return array(
-            'metadata_types' => array(
-                'label'       => __( 'Tipo de metadado Slug/ID', $d ),
-                'description' => __( 'Registra o tipo de metadado "Slug/ID" e usa o ID cadastrado como slug do item quando o slug é numérico.', $d ),
-            ),
-            'view_modes' => array(
-                'label'       => __( 'Modos de visualização', $d ),
-                'description' => __( 'Adiciona os modos de visualização de itens relacionados (Pessoa e Companhia).', $d ),
-            ),
-            'related_items_order' => array(
-                'label'       => __( 'Ordem dos itens relacionados (Pessoa)', $d ),
-                'description' => __( 'Reordena os grupos de itens relacionados exibidos na página de um item.', $d ),
-            ),
-            'bibliographic' => array(
+            Features::BIBLIOGRAPHIC_KEY => array(
                 'label'       => __( 'Bloco "Como citar"', $d ),
                 'description' => __( 'Adiciona a referência bibliográfica ao final da página de cada item.', $d ),
             ),
-            'presentations' => array(
-                'label'       => __( 'Apresentações', $d ),
-                'description' => __( 'Tabela de apresentações com filtros e agrupamento. Escolha abaixo quais partes ativar.', $d ),
-            ),
-            'presentations_shortcode' => array(
-                'label'       => __( 'Shortcode [teatro_apresentacoes]', $d ),
-                'description' => __( 'Tabela e formulário de filtros para as páginas do site. Requer o banco de dados.', $d ),
-            ),
-            'presentations_rest' => array(
-                'label'       => __( 'API REST pública', $d ),
-                'description' => __( 'Rotas teatromusicadosp/v1/presentations, usadas pelo shortcode para filtrar sem recarregar a página. Requer o banco de dados.', $d ),
-            ),
-            'presentations_admin_page' => array(
-                'label'       => __( 'Página administrativa (menu Espetáculos)', $d ),
-                'description' => __( 'Entrada "Espetáculos" no menu do painel.', $d ),
-            ),
-            Features::TABLE_KEY => array(
-                'label'       => __( 'Banco de dados e cache', $d ),
-                'description' => __( 'Cria e popula a tabela de apresentações e usa cache (transients) nas consultas. Ao desligar, o cache é limpo e a tabela é mantida.', $d ),
-            ),
             Features::SYNC_KEY => array(
-                'label'       => __( 'Sincronização com o Tainacan', $d ),
-                'description' => __( 'Mantém a tabela igual à coleção Espetáculos: atualiza a cada item salvo no Tainacan e confere tudo a cada 3 dias. Requer o banco de dados e a carga inicial (botão abaixo).', $d ),
+                'label'       => __( 'Sincronização Automática com Tainacan', $d ),
+                'description' => __( 'Atualiza a tabela de apresentações a cada item salvo no Tainacan e confere tudo a cada 3 dias. Desligue durante manutenções ou falhas do Tainacan para que a tabela não receba dados com erro; ao religar, uma conferência completa roda em seguida. Requer a carga inicial (botão abaixo).', $d ),
             ),
         );
     }
@@ -228,13 +239,33 @@ final class SettingsPage implements Module
 
         $features  = Features::get_instance();
         $copy      = $this->copy();
-        $saved     = $features->saved();
         $tainacan  = PresentationsRepository::is_tainacan_available();
         $read_only = ! $tainacan;
 
         ?>
         <div class="wrap tmsp-settings">
-            <h1><?php esc_html_e( 'Teatro Musicado SP — Funcionalidades', 'customizations-teatromusicadosp' ); ?></h1>
+            <h1><?php esc_html_e( 'Espetáculos — Configurações', 'customizations-teatromusicadosp' ); ?></h1>
+
+            <?php
+            // Fora de Configurações o WP não mostra sozinho o aviso "Configurações salvas".
+            settings_errors();
+            ?>
+
+            <?php if ( isset( $_GET[ self::CACHE_CLEARED_ARG ] ) ) : // phpcs:ignore WordPress.Security.NonceVerification ?>
+                <div class="notice notice-success is-dismissible">
+                    <p>
+                        <?php
+                        echo esc_html(
+                            sprintf(
+                                /* translators: %d: número de consultas em cache removidas */
+                                __( 'Cache das consultas limpo (%d consulta(s) removida(s)). Os dados da tabela não foram alterados.', 'customizations-teatromusicadosp' ),
+                                absint( $_GET[ self::CACHE_CLEARED_ARG ] ) // phpcs:ignore WordPress.Security.NonceVerification
+                            )
+                        );
+                        ?>
+                    </p>
+                </div>
+            <?php endif; ?>
 
             <?php if ( $read_only ) : ?>
                 <div class="notice notice-error inline">
@@ -250,26 +281,16 @@ final class SettingsPage implements Module
             <?php endif; ?>
 
             <p class="description">
-                <?php esc_html_e( 'Escolha quais funcionalidades do plugin serão aplicadas ao site.', 'customizations-teatromusicadosp' ); ?>
+                <?php esc_html_e( 'As demais funcionalidades do plugin estão sempre ativas.', 'customizations-teatromusicadosp' ); ?>
             </p>
 
             <form method="post" action="options.php">
                 <?php settings_fields( self::OPTION_GROUP ); ?>
 
                 <ul class="tmsp-features">
-                    <?php foreach ( $features->definitions() as $key => $definition ) : ?>
+                    <?php foreach ( $features->keys() as $key ) : ?>
                         <li class="tmsp-feature">
-                            <?php $this->render_toggle( $key, $copy[ $key ], ! empty( $saved[ $key ] ), $read_only, 'tmsp-parent' ); ?>
-
-                            <?php if ( ! empty( $definition['children'] ) ) : ?>
-                                <ul class="tmsp-children" data-parent="<?php echo esc_attr( $key ); ?>">
-                                    <?php foreach ( array_keys( $definition['children'] ) as $child_key ) : ?>
-                                        <li class="tmsp-feature tmsp-feature--child">
-                                            <?php $this->render_toggle( $child_key, $copy[ $child_key ], ! empty( $saved[ $child_key ] ), $read_only, 'tmsp-child' ); ?>
-                                        </li>
-                                    <?php endforeach; ?>
-                                </ul>
-                            <?php endif; ?>
+                            <?php $this->render_toggle( $key, $copy[ $key ], $features->is_enabled( $key ), $read_only ); ?>
                         </li>
                     <?php endforeach; ?>
                 </ul>
@@ -282,7 +303,9 @@ final class SettingsPage implements Module
             </form>
 
             <?php
-            if ( $tainacan && $features->is_enabled( 'presentations' ) ) {
+            if ( $tainacan ) {
+                // Cache antes do estado da sincronização, que termina no log.
+                $this->render_cache_tools();
                 $this->render_sync_status();
             }
             ?>
@@ -303,7 +326,7 @@ final class SettingsPage implements Module
         $format     = get_option( 'date_format' ) . ' H:i';
 
         ?>
-        <h2><?php esc_html_e( 'Sincronização com o Tainacan', 'customizations-teatromusicadosp' ); ?></h2>
+        <h2><?php esc_html_e( 'Estado da sincronização com o Tainacan', 'customizations-teatromusicadosp' ); ?></h2>
 
         <table class="widefat striped tmsp-sync-status">
             <tbody>
@@ -379,6 +402,25 @@ final class SettingsPage implements Module
     }
 
     /**
+     * Botão "Limpar cache das consultas" (ver handle_clear_cache()).
+     */
+    private function render_cache_tools(): void
+    {
+        ?>
+        <h2><?php esc_html_e( 'Cache das consultas', 'customizations-teatromusicadosp' ); ?></h2>
+
+        <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+            <input type="hidden" name="action" value="<?php echo esc_attr( self::CLEAR_CACHE_ACTION ); ?>" />
+            <?php wp_nonce_field( self::CLEAR_CACHE_ACTION ); ?>
+            <?php submit_button( __( 'Limpar cache das consultas', 'customizations-teatromusicadosp' ), 'secondary', 'submit', false ); ?>
+            <p class="description">
+                <?php esc_html_e( 'Use depois de grandes alterações em massa nos dados, para que a tabela e os filtros do site reflitam o conteúdo atual na hora. Apaga só as consultas guardadas em cache — a tabela de apresentações e os dados não são apagados, e o cache continua ativo.', 'customizations-teatromusicadosp' ); ?>
+            </p>
+        </form>
+        <?php
+    }
+
+    /**
      * Resumo em uma linha de uma entrada do log de sincronização.
      *
      * @param array<string,mixed> $entry
@@ -399,6 +441,7 @@ final class SettingsPage implements Module
             'deleted'    => __( 'removidos', 'customizations-teatromusicadosp' ),
             'unchanged'  => __( 'sem mudança', 'customizations-teatromusicadosp' ),
             'table_rows' => __( 'linhas na tabela', 'customizations-teatromusicadosp' ),
+            'cleared'    => __( 'consultas em cache removidas', 'customizations-teatromusicadosp' ),
         );
         foreach ( $labels as $key => $label ) {
             if ( isset( $entry[ $key ] ) && is_scalar( $entry[ $key ] ) ) {
@@ -417,7 +460,7 @@ final class SettingsPage implements Module
      *
      * @param array{label:string,description:string} $text
      */
-    private function render_toggle( string $key, array $text, bool $checked, bool $disabled, string $class ): void
+    private function render_toggle( string $key, array $text, bool $checked, bool $disabled ): void
     {
         $name = Features::OPTION . '[' . $key . ']';
         $id   = 'tmsp-feature-' . $key;
@@ -427,7 +470,6 @@ final class SettingsPage implements Module
             <input
                 type="checkbox"
                 id="<?php echo esc_attr( $id ); ?>"
-                class="<?php echo esc_attr( $class ); ?>"
                 name="<?php echo esc_attr( $name ); ?>"
                 value="1"
                 data-key="<?php echo esc_attr( $key ); ?>"

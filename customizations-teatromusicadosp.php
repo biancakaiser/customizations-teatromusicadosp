@@ -45,8 +45,8 @@ require_once TMSP_CUSTOMIZATIONS_PATH
     . 'classes/references/tainacan-ids.php';
 
 /*
- * Configurações (quais funcionalidades estão ligadas). Precisa vir antes do
- * registro do hook de metadados, mais abaixo, que já consulta esse estado.
+ * Configurações (módulos centrais e funcionalidades opcionais). Precisa vir
+ * antes do hook de ativação e de maybe_migrate(), mais abaixo.
  */
 require_once TMSP_CUSTOMIZATIONS_PATH
     . 'classes/settings/features.php';
@@ -116,15 +116,13 @@ require_once TMSP_CUSTOMIZATIONS_PATH
 
 require_once TMSP_CUSTOMIZATIONS_PATH
     . 'classes/presentations/presentations-shortcode.php';
-require_once TMSP_CUSTOMIZATIONS_PATH
-    . 'classes/presentations/presentations-page.php';
 
 register_activation_hook(
     __FILE__,
     array( '\TeatroMusicadoSP\Customizations\Settings\Features', 'on_activation' )
 );
 
-// Instalações anteriores à página de configurações mantêm tudo ligado.
+// Instalações anteriores à página de configurações mantêm as opções ligadas.
 \TeatroMusicadoSP\Customizations\Settings\Features::get_instance()->maybe_migrate();
 
 require_once TMSP_CUSTOMIZATIONS_PATH
@@ -137,15 +135,13 @@ require_once TMSP_CUSTOMIZATIONS_PATH
 * o Tainacan dispara 'tainacan-register-metadata-type' no carregamento do seu
 * próprio arquivo principal, antes de 'plugins_loaded' ser executado.
 */
-if ( \TeatroMusicadoSP\Customizations\Settings\Features::get_instance()->is_enabled( 'metadata_types' ) ) {
-    add_action(
-        'tainacan-register-metadata-type',
-        array(
-            \TeatroMusicadoSP\Customizations\MetadataTypes\RegisterMetadatas::get_instance(),
-            'register_metadata_type'
-        )
-    );
-}
+add_action(
+    'tainacan-register-metadata-type',
+    array(
+        \TeatroMusicadoSP\Customizations\MetadataTypes\RegisterMetadatas::get_instance(),
+        'register_metadata_type'
+    )
+);
             
 require_once TMSP_CUSTOMIZATIONS_PATH
 . 'classes/view-modes/register-viewmodes.php';

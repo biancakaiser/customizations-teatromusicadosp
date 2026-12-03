@@ -1,13 +1,8 @@
-.tmsp-settings .tmsp-features,
-.tmsp-settings .tmsp-children {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-}
-
 .tmsp-settings .tmsp-features {
+	list-style: none;
 	max-width: 720px;
-	margin-top: 16px;
+	margin: 16px 0 0;
+	padding: 0;
 }
 
 .tmsp-settings .tmsp-feature {
@@ -20,22 +15,6 @@
 
 .tmsp-settings .tmsp-features > .tmsp-feature:last-child {
 	border-bottom-width: 1px;
-}
-
-.tmsp-settings .tmsp-feature--child {
-	padding: 10px 0 0;
-	border: 0;
-}
-
-.tmsp-settings .tmsp-children {
-	margin: 12px 0 0 56px;
-	padding-left: 16px;
-	border-left: 2px solid #dcdcde;
-	transition: opacity 0.15s;
-}
-
-.tmsp-settings .tmsp-children.is-inactive {
-	opacity: 0.5;
 }
 
 .tmsp-settings .tmsp-toggle {

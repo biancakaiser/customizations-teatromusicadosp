@@ -15,7 +15,6 @@ namespace TeatroMusicadoSP\Customizations\Presentations;
 
 use TeatroMusicadoSP\Customizations\Contracts\Module;
 use TeatroMusicadoSP\Customizations\Traits\Singleton;
-use TeatroMusicadoSP\Customizations\Settings\Features;
 use TeatroMusicadoSP\Customizations\Presentations\Schema\PresentationsSchema;
 use TeatroMusicadoSP\Customizations\Presentations\Filters\PresentationFilters;
 use TeatroMusicadoSP\Customizations\Presentations\Filters\PresentationFilterClause;
@@ -107,14 +106,8 @@ class PresentationsRepository implements Module
     public function register(): void {
         // admin_init (e não init) para não rodar em cada requisição de front-end
         // ou em chamadas de wp-cron, que podem colidir durante o seed.
-        $features = Features::get_instance();
-
-        if ( $features->is_enabled( Features::TABLE_KEY ) ) {
-            add_action( 'admin_init', [ $this, 'maybe_install_table' ] );
-        }
-        if ( $features->is_enabled( 'presentations_rest' ) ) {
-            add_action( 'rest_api_init', [ $this, 'register_rest_routes' ] );
-        }
+        add_action( 'admin_init', [ $this, 'maybe_install_table' ] );
+        add_action( 'rest_api_init', [ $this, 'register_rest_routes' ] );
     }
 
     /**
@@ -135,14 +128,6 @@ class PresentationsRepository implements Module
             && function_exists( 'tainacan_items' )
             && function_exists( 'tainacan_collections' )
             && function_exists( 'tainacan_taxonomies' );
-    }
-
-    /**
-     * O cache (transients) só é usado com a opção "Banco de dados e cache"
-     * ligada nas configurações do plugin.
-     */
-    private static function cache_enabled(): bool {
-        return Features::get_instance()->is_enabled( Features::TABLE_KEY );
     }
 
     /**
@@ -654,7 +639,7 @@ class PresentationsRepository implements Module
                 ]
             )
         );
-        $cached = self::cache_enabled() ? get_transient( $cache_key ) : false;
+        $cached = get_transient( $cache_key );
         // Transient gravado antes de existir `sessions` conta como miss.
         if ( is_array( $cached ) && isset( $cached['sessions'] ) ) {
             return $cached;
@@ -685,7 +670,7 @@ class PresentationsRepository implements Module
             'sessions' => $sessions,
         ];
 
-        if ( self::cache_enabled() && ! $failed ) {
+        if ( ! $failed ) {
             set_transient( $cache_key, $result, 5 * MINUTE_IN_SECONDS );
         }
 
@@ -750,7 +735,7 @@ class PresentationsRepository implements Module
                 ]
             )
         );
-        $cached = self::cache_enabled() ? get_transient( $cache_key ) : false;
+        $cached = get_transient( $cache_key );
         if ( is_array( $cached ) ) {
             return $cached;
         }
@@ -773,7 +758,7 @@ class PresentationsRepository implements Module
         $data = array_map( [ self::class, 'map_row' ], $rows ?: [] );
         unset( $rows );
 
-        if ( self::cache_enabled() && ! $failed && count( $data ) <= self::CACHE_MAX_ROWS ) {
+        if ( ! $failed && count( $data ) <= self::CACHE_MAX_ROWS ) {
             set_transient( $cache_key, $data, 5 * MINUTE_IN_SECONDS );
         }
 
@@ -866,7 +851,7 @@ class PresentationsRepository implements Module
             $raw ?: []
         );
 
-        if ( self::cache_enabled() && ! $failed ) {
+        if ( ! $failed ) {
             set_transient( $cache_key, $values, HOUR_IN_SECONDS );
         }
 

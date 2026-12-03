@@ -11,8 +11,8 @@
  *   - `process_queue()` processa em lotes a fila deixada pelos hooks quando
  *                    uma requisição sujou muitos itens (importação, edição em massa).
  *
- * Registrado com a funcionalidade "Apresentações" (não depende da sub-opção
- * de sincronização) para que o evento de backfill agendado por
+ * Módulo central, sempre registrado (não depende da "Sincronização Automática
+ * com Tainacan") para que o evento de backfill agendado por
  * `PresentationsRepository::maybe_install_table()` sempre tenha quem o execute.
  */
 
@@ -21,6 +21,7 @@ namespace TeatroMusicadoSP\Customizations\Presentations\Sync;
 use TeatroMusicadoSP\Customizations\Contracts\Module;
 use TeatroMusicadoSP\Customizations\Traits\Singleton;
 use TeatroMusicadoSP\Customizations\Settings\Features;
+use TeatroMusicadoSP\Customizations\Settings\SettingsPage;
 use TeatroMusicadoSP\Customizations\References\TainacanIds;
 use TeatroMusicadoSP\Customizations\Presentations\PresentationsRepository;
 
@@ -108,7 +109,7 @@ class PresentationsReconciler implements Module
             $this->backfill( 'manual' );
         }
 
-        wp_safe_redirect( wp_get_referer() ?: admin_url( 'options-general.php' ) );
+        wp_safe_redirect( wp_get_referer() ?: SettingsPage::url() );
         exit;
     }
 
@@ -194,6 +195,10 @@ class PresentationsReconciler implements Module
         $started = microtime( true );
         $table   = PresentationsRepository::table_name();
         $next    = $table . '_next';
+        // Só a carga inicial (saindo do mock CSV) liga a sincronização; numa
+        // recarga (ex.: mudança de schema) vale a escolha do admin — com ela
+        // desligada (modo manutenção) o backfill não pode religá-la.
+        $first_load = PresentationsRepository::SOURCE_CSV === PresentationsRepository::source();
         $prev    = $table . '_prev';
 
         try {
@@ -229,7 +234,9 @@ class PresentationsReconciler implements Module
             update_option( PresentationsRepository::SCHEMA_OPTION, PresentationsRepository::SCHEMA_VERSION );
             PresentationsRepository::set_source( PresentationsRepository::SOURCE_TAINACAN );
             PresentationsRepository::bump_data_version();
-            self::set_sync_enabled( true );
+            if ( $first_load ) {
+                self::set_sync_enabled( true );
+            }
 
             $report = self::report( $totals ) + [
                 'table_rows' => $this->count_rows( $table ),
@@ -297,7 +304,7 @@ class PresentationsReconciler implements Module
     }
 
     /**
-     * Liga/desliga a sub-opção "Sincronização com o Tainacan" (dispara
+     * Liga/desliga a "Sincronização Automática com Tainacan" (dispara
      * `SettingsPage::on_features_updated()`, que (des)agenda o cron).
      */
     public static function set_sync_enabled( bool $enabled ): void {
@@ -305,10 +312,6 @@ class PresentationsReconciler implements Module
         $state    = $features->saved();
 
         $state[ self::SYNC_KEY ] = $enabled ? 1 : 0;
-        if ( $enabled ) {
-            $state['presentations']       = 1;
-            $state[ Features::TABLE_KEY ] = 1;
-        }
 
         update_option( Features::OPTION, $features->sanitize( $state ) );
         $features->flush();
