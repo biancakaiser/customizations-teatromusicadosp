@@ -364,11 +364,12 @@ class PresentationsRepository implements Module
     }
 
     /**
-     * Registra a rota REST que devolve as apresentações da tabela nova.
+     * Registra as rotas REST (`/presentations` e `/presentations/grouped`) que
+     * devolvem as apresentações da tabela de apresentações.
      *
      * Leitura pública: os dados são um catálogo histórico, sem informação
-     * sensível, e a mesma rota alimenta a página administrativa e o shortcode
-     * `[teatro_apresentacoes]` no front-end.
+     * sensível. As rotas alimentam o shortcode `[teatro_apresentacoes]` no
+     * front-end (assets/presentations.js, como melhoria progressiva).
      */
     public function register_rest_routes(): void {
         register_rest_route(

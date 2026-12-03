@@ -50,7 +50,8 @@ before that check.
 Nothing else in the install depends on this plugin; it depends on Tainacan and,
 loosely, on one Tainacan add-on. Keep these straight, since names are similar:
 
-- **`wp-content/plugins/tainacan/`** — the real, active Tainacan core plugin (v1.5.0 since 2026-11-20).
+- **`wp-content/plugins/tainacan/`** — the real, active Tainacan core plugin (v1.5.1 since
+  2026-12-03; v1.5.0 from 2026-11-20).
   This plugin hooks into its `Tainacan\Entities\*`, `Tainacan\Repositories\*`,
   `Tainacan\Metadata_Types\Metadata_Type` classes, and its action hooks
   `tainacan-register-metadata-type`, `tainacan-register-admin-hooks`,
@@ -68,9 +69,9 @@ loosely, on one Tainacan add-on. Keep these straight, since names are similar:
   theme (`Template: blocksy`). It carries site CSS targeting Tainacan blocks (e.g.
   `.wp-block-tainacan-dynamic-items-list`) but no PHP integration logic — that lives
   in `tainacan-blocksy` instead.
-- `akismet`, `wordpress-importer`, `wpforms-lite`, `blocksy-companion`,
-  `stackable-ultimate-gutenberg-blocks` are generic/off-the-shelf plugins with no
-  code relationship to this plugin in either direction.
+- `blocksy-companion`, `stackable-ultimate-gutenberg-blocks` (active) and
+  `wordpress-importer` (inactive) are generic/off-the-shelf plugins with no code
+  relationship to this plugin in either direction.
 
 ## Bootstrap & load order
 
@@ -80,18 +81,20 @@ loosely, on one Tainacan add-on. Keep these straight, since names are similar:
 1. `classes/contracts/module.php` — the `Module` interface (`register()`)
 2. `classes/traits/singleton.php` — shared `Singleton` trait, then
    `classes/references/tainacan-ids.php` (the ID reference above)
-2b. `classes/settings/` — `Features` (which features are on) and `SettingsPage`; must
-   load before step 5, which already reads the saved state
-3. Presentations: `schema/` → `filters/` → `grouping/` → `rendering/` →
-   `PresentationsRepository` → `sync/` (+ `sync/presentations-sync-cli.php` only under
-   WP-CLI) → remaining facets/renderers → `PresentationsRequest` →
-   `PresentationsShortcode`/`PresentationsPage`
+2b. `classes/settings/` — `Features` (core modules + the two optional features) and
+   `SettingsPage`; must load before step 4, which already uses `Features`
+3. Presentations: `schema/` → `PresentationFilters`/`PresentationFilterClause` →
+   `GroupingMode`/`GroupingModes` → `rendering/presentation-value.php` →
+   `PresentationGrouper`/`GroupedPager` → `PresentationsRepository` → `sync/`
+   (+ `sync/presentations-sync-cli.php` only under WP-CLI) → `PresentationsFacets` and the
+   remaining renderers → `PresentationsRequest` → `PresentationsShortcode`
 4. Activation hook: `register_activation_hook(__FILE__, [Features::class, 'on_activation'])`
-   (fresh install → all features off; installs the presentations table only if it's on),
+   (fresh install → "Como citar" on, sync off; always installs the presentations table),
    then `Features::maybe_migrate()` (see "Feature toggles" below)
-5. `classes/metadata-types/register-metadatas.php`, then immediately
-   `add_action('tainacan-register-metadata-type', ...)` (only if the `metadata_types`
-   feature is on) **outside** the
+5. `classes/metadata-types/register-metadatas.php` and
+   `metadata-types/slug-id/slug-id-auto-assign.php`, then immediately
+   `add_action('tainacan-register-metadata-type', ...)` (unconditional — it's a core
+   module) **outside** the
    `plugins_loaded` cycle — this is deliberate: Tainacan fires
    `tainacan-register-metadata-type` while loading its own main file, before
    `plugins_loaded` runs, so registering it later would miss the hook.
@@ -109,45 +112,54 @@ bootstrapping style.
 | Path | Purpose |
 |---|---|
 | `contracts/` | `Module` interface all feature classes implement |
-| `settings/` | `Features` (feature registry + saved state) and `SettingsPage` (Settings > Teatro Musicado SP) |
+| `settings/` | `Features` (core modules + optional-feature registry + saved state) and `SettingsPage` (its own top-level admin menu item "Espetáculos", `add_menu_page`, URL `SettingsPage::url()`: the two toggles, "Limpar cache das consultas", sync status) |
 | `traits/` | `Singleton` trait |
 | `references/tainacan-ids.php` | Single source of Tainacan collection/taxonomy/metadatum IDs (PHP constants + JS bridge) |
-| `metadata-types/slug-id/` | Custom Tainacan metadata type ("Slug/ID"), extends `Tainacan\Metadata_Types\Metadata_Type`. `SlugIdAutoAssign` (same `metadata_types` feature): a new item created in the admin (`auto-draft`, `tainacan-insert`) with an empty Slug ID gets the collection's **max Slug ID + 1** (all statuses, trash included; per-collection `GET_LOCK`); on every save (`tainacan-pre-insert-tainacan-item`) a numeric Slug ID is copied to `post_name`. `RegisterMetadatas::filter_post_slug` strips WP's `-2` from numeric slugs when there's no real conflict |
-| `view-modes/register-viewmodes.php` | Custom Tainacan "extra view modes" (grouped table) for item-relationship display on Pessoa/Companhia collections. On a Pessoa page `person-template.vue` routes each related group by collection: Elenco → members, Peça and **Montagens** (Tradutores/Adaptadores; Espetáculos no longer points to Pessoa) → conception, which lists the Peça title (a Montagem's Peça relationship). Groups only receive metadata with `display = yes`, so the relating field's name comes from the group's `.related-items-metadata-label` |
+| `metadata-types/slug-id/` | Custom Tainacan metadata type ("Slug/ID"), extends `Tainacan\Metadata_Types\Metadata_Type`. `SlugIdAutoAssign` (core module, like `RegisterMetadatas`): a new item created in the admin (`auto-draft`, `tainacan-insert`) with an empty Slug ID gets the collection's **max Slug ID + 1** (all statuses, trash included; per-collection `GET_LOCK`); on every save (`tainacan-pre-insert-tainacan-item`) a numeric Slug ID is copied to `post_name`. `RegisterMetadatas::filter_post_slug` strips WP's `-2` from numeric slugs when there's no real conflict |
+| `view-modes/register-viewmodes.php` | Custom Tainacan "extra view modes" (grouped table) for item-relationship display on Pessoa/Companhia/Peça collections. On a Pessoa page `person-template.vue` routes each related group by collection: Elenco → members, Peça and **Montagens** (Tradutores/Adaptadores; Espetáculos no longer points to Pessoa) → conception, which lists the Peça title (a Montagem's Peça relationship). Groups only receive metadata with `display = yes`, so the relating field's name comes from the group's `.related-items-metadata-label`. On a Peça page (`play-viewmode`, `components/src/play-view-mode/`) `play-template.vue` routes the Montagens group to `settings-template.vue`: an accordion per Companhia (reusing the `company-accordion` markup/CSS of members) listing each Montagem's Idioma and Tipo de Espetáculo by name, sigla stripped; columns found by `metadatumId('montagemCompanhia'|'montagemIdioma'|'montagemTipo')`. Component/file names are English: Peça = play, Montagem = setting. Which view mode each collection uses (and the related-items max count, default 12, max 96) is a Customizer setting of `tainacan-blocksy`, not code |
 | `related-items/pessoa-related-items-order.php` | Reorders related-item groups on Tainacan item pages via `tainacan-fetch-args`/`posts_results` filters (Elenco → Peça → Montagens) |
 | `blocks/bibliographic.php` | Gutenberg block calling `Tainacan\Repositories\Items::get_instance()->fetch()` directly |
-| `compat/tainacan-metadata-route-fix.php` | **Temporary** — TODO(tainacan-metadata-route). Works around a Tainacan 1.5.0 bug: the Items List block with the "Tainacan view modes" layout (related items on Pessoa/Companhia pages, any view mode) requests `/collection/{id}/metadata/&metakey=…` with no `?` → REST 404 → nothing loads. A `rest_pre_dispatch` filter moves the part after `&` into query params and fixes the route. Registered directly in `Plugin::boot()` (not a feature toggle). Remove it, and every `TODO(tainacan-metadata-route)` marker, once Tainacan builds that URL with `?` again — the file's docblock has the check |
+| `compat/tainacan-metadata-route-fix.php` | **Temporary** — TODO(tainacan-metadata-route). Works around a Tainacan 1.5.0 bug, **still present in 1.5.1** (the docblock's grep still matched on 2026-12-03): the Items List block with the "Tainacan view modes" layout (related items on Pessoa/Companhia pages, any view mode) requests `/collection/{id}/metadata/&metakey=…` with no `?` → REST 404 → nothing loads. A `rest_pre_dispatch` filter moves the part after `&` into query params and fixes the route. Registered directly in `Plugin::boot()` (not a feature toggle). Remove it, and every `TODO(tainacan-metadata-route)` marker, once Tainacan builds that URL with `?` again — the file's docblock has the check |
 | `presentations/` | The `[teatro_apresentacoes]` feature — largest, most actively developed part of the plugin (see below) |
 
 ## Feature toggles (`settings/`)
 
-`Plugin::boot()` no longer hardcodes the module list: it registers `SettingsPage`
-(always, even without Tainacan) and then every module class returned by
-`Features::enabled_modules()`. `Features::definitions()` is the single registry — feature
-key → module classes, plus `children` (sub-options). To add a feature: add a module class,
-add it to `definitions()`, and add its label/description in `SettingsPage::copy()`.
+Since the site left development (2026-12), almost nothing can be switched off from the admin
+— turning a module off by accident broke pages or performance. `Plugin::boot()` registers
+`SettingsPage` (always, even without Tainacan) and then `Features::enabled_modules()` =
+`Features::core_modules()` (**always on**: `RegisterMetadatas`, `SlugIdAutoAssign`,
+`RegisterViewModes`, `PessoaRelatedItemsOrder`, `PresentationsRepository`,
+`PresentationsReconciler`, `PresentationsShortcode`) + the modules of the optional features
+that are on. `Features::definitions()` lists only those optional features (flat, no
+sub-options):
 
-- State is one option, `tmsp_customizations_features` (`key => 0|1`). Missing key = off; a
-  sub-option only counts when its parent is on (`is_enabled()` already enforces this).
+- `bibliographic` (`BIBLIOGRAPHIC_KEY`) — Bloco "Como citar" (`Bibliographic`).
+- `presentations_sync` (`SYNC_KEY`) — "Sincronização Automática com Tainacan"
+  (`Sync\PresentationsSync` hooks). A maintenance switch: off, Tainacan edits don't reach the
+  table and the 3-day reconcile is unscheduled (`PresentationsReconciler::sync_active()`, which
+  also requires source `tainacan`). Turning it back on (`SettingsPage::on_features_updated()`)
+  reschedules the recurring reconcile to run ~1 min later, catching up what was missed.
+  `backfill()` turns sync on **only on the first load** (source was `csv`); a schema-bump
+  backfill keeps the admin's choice, so it never silently re-enables sync during maintenance.
+
+New optional features should be rare and harmless to turn off; anything the site needs goes in
+`core_modules()`. To add one: module class in `definitions()`, label/description in
+`SettingsPage::copy()`.
+
+- State is one option, `tmsp_customizations_features` (`key => 0|1`); missing key = off. Keys
+  from older versions (`metadata_types`, `presentations_table`, …) are ignored and dropped by
+  `sanitize()` on the next save.
 - `Features` must stay free of translatable strings: it's read at file load (before `init`),
   and calling `__()` that early triggers WP's just-in-time translation notice. Labels live
   in `SettingsPage`.
-- **Defaults**: fresh activation → all off (`on_activation()`); an install that already had
-  the plugin active but no option → all on, once (`maybe_migrate()`), so deploying doesn't
-  switch the live site off. Reactivation keeps the saved choices.
-- Presentations sub-options: `presentations_shortcode`, `presentations_rest`,
-  `presentations_admin_page`, `presentations_table`, `presentations_sync`
-  (`Features::SYNC_KEY`, registers the `Sync\PresentationsSync` hooks; also forces the
-  table on). `Sync\PresentationsReconciler` is registered with the parent
-  `presentations` feature, so scheduled backfills always have a handler. `PresentationsRepository::register()`
-  only adds its `admin_init` install hook if the table option is on and its REST routes if
-  the REST option is on; its transient caching is bypassed when the table option is off.
-  `Features::sanitize()` forces the table on when shortcode or REST is on (both query it).
-  With REST off, the shortcode emits an empty `data-rest`, so the JS doesn't enhance and the
-  server-rendered page still works.
-- Turning `presentations_table` (or all of Presentations) off deletes the `tmsp_pres_*`
-  transients (`SettingsPage::on_features_updated()`); the DB table itself is never dropped.
-  Turning it on runs `PresentationsRepository::install()`.
+- **Defaults**: fresh activation → "Como citar" on, sync off (the initial load turns it on),
+  table always installed (`on_activation()`); an install that already had the plugin active but
+  no option → both on, once (`maybe_migrate()`). Reactivation keeps the saved choices.
+- Table, transient cache and REST routes are always on. The **"Limpar cache das consultas"**
+  button (`SettingsPage::handle_clear_cache()`, admin-post `tmsp_presentations_clear_cache`,
+  nonce + `manage_options`) is for after large bulk data changes: deletes the `tmsp_pres_*`
+  transients and bumps `tmsp_presentations_data_version`; it never touches the table, the
+  schema option or the install lock, and caching stays on.
 
 ## `presentations/` module — the `[teatro_apresentacoes]` shortcode
 
@@ -156,12 +168,12 @@ Subfolders:
   for the presentations table's columns (which are facetable, numeric, etc.)
 - `filters/` — `PresentationFilters` (immutable value object), `PresentationFilterClause`,
   `PresentationsFacets`
-- `grouping/` — `GroupingMode`/`GroupingModes`, `PresentationGrouper`
+- `grouping/` — `GroupingMode`/`GroupingModes`, `PresentationGrouper`, `GroupedPager`
 - `rendering/` — `FlatTableRenderer`, `GroupedTableRenderer`, `ResultsContentRenderer`,
   `FilterFormRenderer`, `ResultsViewRenderer`, `PresentationValue`
 
 Core top-level classes: `PresentationsRepository`, `PresentationsShortcode`,
-`PresentationsRequest`, `PresentationsPage`.
+`PresentationsRequest`.
 
 **No-first-load gate**: `PresentationsRequest::QV_SUBMITTED = 'tap_go'`
 (`presentation-request.php`) — the results table only renders after the visitor
@@ -266,7 +278,7 @@ Sync pieces (`classes/presentations/sync/`):
 - `PresentationsReconciler` — full `reconcile()` (cron `tmsp_presentations_reconcile`
   on the custom `tmsp_every_three_days` schedule, "Conferir agora" button, CLI),
   `backfill()` (builds `{table}_next`, atomic `RENAME` swap, previous table kept as
-  `{table}_prev`, sets source=tainacan and turns sync on), `rollback()` (sync off,
+  `{table}_prev`, sets source=tainacan and, on the first load only, turns sync on), `rollback()` (sync off,
   cron cleared, CSV reinstall).
 - `SyncState` — log (`tmsp_pres_sync_log`, last 50 runs), queue, retry, lock.
 - CLI: `wp tmsp presentations status|backfill|reconcile|verify|rollback`. `verify`
@@ -295,9 +307,8 @@ No automated test suite exists in this plugin. There is no PHPUnit config, no
 verification (activate/deactivate with Tainacan on and off, exercise the shortcode
 with JS on and off) rather than assuming hidden test coverage.
 
-## Known stale/misleading files
+## README vs this file
 
-- `README.md` at the plugin root is leftover boilerplate from an earlier, narrower
-  version of the plugin (titled "Teatro View Modes", describing only one Tainacan
-  view mode). It does not reflect the plugin's current scope — this CLAUDE.md is the
-  authoritative architecture reference, not the README.
+`README.md` is the contributor setup guide (requirements, install, Vue build, how to add
+a module). This CLAUDE.md is the authoritative architecture reference; when the two
+disagree, fix the README.
