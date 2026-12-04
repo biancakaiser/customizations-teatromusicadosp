@@ -140,10 +140,15 @@
 				return;
 			}
 
+			// Só o rótulo (`__group-label`) vai para o botão; o link "Ver Item"
+			// (`__group-link`) fica como irmão dele — <a> dentro de <button> é
+			// inválido. Sem o rótulo (HTML antigo), usa o <th> inteiro.
+			var label = th.querySelector('.teatro-apresentacoes__group-label');
+
 			var button = document.createElement('button');
 			button.type = 'button';
 			button.className = 'teatro-apresentacoes__group-toggle';
-			button.innerHTML = th.innerHTML;
+			button.innerHTML = label ? label.innerHTML : th.innerHTML;
 			button.setAttribute('aria-expanded', 'false');
 
 			if (!tbody.id) {
@@ -152,8 +157,12 @@
 			}
 			button.setAttribute('aria-controls', tbody.id);
 
-			th.innerHTML = '';
-			th.appendChild(button);
+			if (label) {
+				label.parentNode.replaceChild(button, label);
+			} else {
+				th.innerHTML = '';
+				th.appendChild(button);
+			}
 
 			tbody.classList.add('is-collapsed');
 		});

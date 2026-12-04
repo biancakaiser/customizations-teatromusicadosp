@@ -89,14 +89,23 @@ final class GroupedTableRenderer
                 <tbody class="teatro-apresentacoes__group">
                     <tr class="teatro-apresentacoes__group-row">
                         <th scope="colgroup" colspan="<?php echo esc_attr( (string) $ncols ); ?>">
-                            <?php
-                            // `label_html` já vem escapado (com `<abbr>` nas siglas).
-                            echo $l1['label_html'] // phpcs:ignore WordPress.Security.EscapeOutput
-                                . esc_html(
-                                    ' | ' . $mode->count_label . ': ' . number_format_i18n( $l1_count )
-                                    . ' | ' . GroupingMode::group_total_label() . ': ' . number_format_i18n( $l1['total'] )
-                                );
-                            ?>
+                            <?php // O JS troca o `__group-label` pelo botão do accordion; o link fica fora dele (não pode ir dentro de um <button>). ?>
+                            <div class="teatro-apresentacoes__group-head">
+                                <span class="teatro-apresentacoes__group-label">
+                                    <?php
+                                    // `label_html` já vem escapado (com `<abbr>` nas siglas).
+                                    echo $l1['label_html'] // phpcs:ignore WordPress.Security.EscapeOutput
+                                        . esc_html(
+                                            ' | ' . $mode->count_label . ': ' . number_format_i18n( $l1_count )
+                                            . ' | ' . GroupingMode::group_total_label() . ': ' . number_format_i18n( $l1['total'] )
+                                        );
+                                    ?>
+                                </span>
+                                <?php if ( '' !== ( $l1['url'] ?? '' ) ) : ?>
+                                    <?php /* translators: %s: name of the play, company or theater of the group. */ ?>
+                                    <a class="teatro-apresentacoes__group-link" href="<?php echo esc_url( $l1['url'] ); ?>" aria-label="<?php echo esc_attr( sprintf( __( 'Ver item: %s', 'customizations-teatromusicadosp' ), $l1['sort'][ $mode->l1_key ] ?? '' ) ); ?>"><?php esc_html_e( 'Ver Item', 'customizations-teatromusicadosp' ); ?></a>
+                                <?php endif; ?>
+                            </div>
                         </th>
                     </tr>
                     <?php foreach ( $l1['l2'] as $l2 ) : ?>

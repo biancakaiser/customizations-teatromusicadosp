@@ -259,8 +259,12 @@ Tainacan item page, `/{collection slug}/{item post_name}/` (`TainacanIds::COLLEC
 (`play_id` etc.) 404s there, which is why the `*_slug` columns exist. Column → collection
 map: `PresentationsSchema::ITEM_LINKS`; HTML built by `PresentationValue::item_link()`/
 `composite_html()` (plain text fallback when there's no slug, e.g. CSV rows). Grouped
-modes carry the slugs in the tree (`l2['links']`, `leaf['links']`); the level-1 band
-label is never linked (the JS turns that `<th>` into an accordion `<button>`).
+modes carry the slugs in the tree (`l2['links']`, `leaf['links']`). The level-1 band label
+itself is never linked (the JS turns `.teatro-apresentacoes__group-label` into the accordion
+`<button>`); instead, when the band's column is in `ITEM_LINKS` (Companhia, Peça, Teatro modes),
+the grouper sets `l1['url']` and the renderer adds a sibling "Ver Item" link
+(`.teatro-apresentacoes__group-link`, `links.svg` icon) inside `.teatro-apresentacoes__group-head`,
+outside the button (an `<a>` can't be nested in a `<button>`).
 
 Sync pieces (`classes/presentations/sync/`):
 - `PresentationsSync` — hooks (`tainacan-insert`, `tainacan-deleted`,
@@ -292,7 +296,7 @@ expected) and results above `CACHE_MAX_ROWS` are not cached.
 
 **Filters**: the form shows them in two cards, "Peça" and "Espetáculo", in the fixed
 order of `PresentationsSchema::FILTER_LAYOUT` (`filter_column_groups()`; side by side
-from 1000px, stacked below). Values within one column are OR'd (`col IN (...)`), different columns
+from 1025px, 40% / 60%, stacked below). Values within one column are OR'd (`col IN (...)`), different columns
 are AND'd, plus a `presentationDate` range (`tap_from`/`tap_to` on the page,
 `date_from`/`date_to` over REST). Only columns whitelisted via
 `PresentationsSchema::facetable_columns()` are accepted. The same `PresentationFilters`

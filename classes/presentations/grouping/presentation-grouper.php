@@ -8,6 +8,9 @@
  *   [ '<l1 name>' => [
  *       'label'  => 'Companhia: X | Nacionalidade: IT' (texto puro),
  *       'label_html' => o mesmo em HTML escapado, com `<abbr>` nas siglas,
+ *       'url'    => URL da ficha do item da faixa (Peça, Companhia, Teatro — coluna
+ *                   `l1_key` em `PresentationsSchema::ITEM_LINKS`) ou '' (outros
+ *                   modos, faixa "—", linhas sem slug); vira o link "Ver Item",
  *       'total'  => (int) soma de presentationSessionsN do grupo inteiro,
  *       'sort'   => [ '<col>' => '<valor>' , ... ]  (campos da faixa de 1º nível),
  *       'l2'     => [ '<l2 name>' => [
@@ -57,6 +60,7 @@
 
 namespace TeatroMusicadoSP\Customizations\Presentations\Grouping;
 
+use TeatroMusicadoSP\Customizations\References\TainacanIds;
 use TeatroMusicadoSP\Customizations\Presentations\Rendering\PresentationValue;
 use TeatroMusicadoSP\Customizations\Presentations\Schema\PresentationsSchema;
 
@@ -227,9 +231,13 @@ final class PresentationGrouper
                     $l1_sort[ $field ] = trim( (string) $raw );
                 }
                 $l1_sort[ $mode->l1_key ] = $l1_name;
+                $l1_link = PresentationsSchema::ITEM_LINKS[ $mode->l1_key ] ?? null;
                 $tree[ $l1_name ] = [
                     'label'      => implode( ' | ', $parts ),
                     'label_html' => implode( esc_html( ' | ' ), $parts_html ),
+                    'url'        => null !== $l1_link && '—' !== $l1_name
+                        ? TainacanIds::item_url( $l1_link[0], (string) ( $row[ $l1_link[1] ] ?? '' ) )
+                        : '',
                     'total'      => 0,
                     'sort'       => $l1_sort,
                     'l2'         => [],

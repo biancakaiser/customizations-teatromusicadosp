@@ -104,28 +104,13 @@
 	gap: 1rem 0.8rem;
 }
 
-/* Cards de filtros por contexto (Peça / Montagem). Sem breakpoint: ficam
-   lado a lado quando os dois cabem na largura mínima (Peça com 3 filtros por
-   linha, Montagem com 4 de 200px na 2ª linha), e o 2º desce para a linha de
-   baixo quando não cabem. Lado a lado, o espaço que sobra vai 1:3, então o
-   card Montagem fica sempre maior. */
+/* Cards de filtros por contexto (Peça / Montagem): empilhados até 1024px e
+   lado a lado (40% / 60%) a partir de 1025px — ver o @media (min-width: 1025px)
+   da seção 2.5. */
 .teatro-apresentacoes__filter-groups {
-	display: flex;
-	flex-wrap: wrap;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.6rem;
-}
-
-.teatro-apresentacoes__filter-groups > .teatro-apresentacoes__section--filters {
-	min-width: 0;
-}
-
-.teatro-apresentacoes__filter-groups > .teatro-apresentacoes__section--filters:first-child {
-	flex: 1 1 auto;
-}
-
-.teatro-apresentacoes__filter-groups > .teatro-apresentacoes__section--filters:nth-child(2) {
-	/* 4 × 200px (linha mais cheia) + 3 espaços + padding e borda do card. */
-	flex: 3 1 calc(800px + 3rem + 2.4rem + 2px);
 }
 
 /* 2.2 Busca por texto ------------------------------------------------------ */
@@ -234,17 +219,46 @@
 		display: grid;
 		grid-template-columns: repeat(12, minmax(0, 1fr));
 	}
-
+	
 	.teatro-apresentacoes__section--filters:nth-child(2) .teatro-apresentacoes__filter-field {
 		grid-column: span 3;
 	}
 
-	.teatro-apresentacoes__section--filters:nth-child(2) .teatro-apresentacoes__filter-field:nth-child(-n + 3) {
+	.teatro-apresentacoes__section--filters #teatro-apresentacoes-f-companyNationality {
+		grid-column: span 5;
+	}
+
+	.teatro-apresentacoes__section--filters #teatro-apresentacoes-f-companyName {
 		grid-column: span 4;
 	}
 }
 
+/* Desktop (a partir de 1025px): cards Peça e Montagem sempre lado a lado,
+   40% / 60%, mantendo 3 / 3+4 filtros por linha. Os filtros perdem a largura
+   mínima de 200px e encolhem para ocupar a grade (rótulo longo corta com "…").
+   Fica depois dos @media de 800px para sobrepor a grade do card Peça. */
+@media (min-width: 1025px) {
+	.teatro-apresentacoes__filter-groups {
+		grid-template-columns: minmax(0, 2fr) minmax(0, 2fr);
+	}
 
+	.teatro-apresentacoes__section--filters:first-child .teatro-apresentacoes__filters {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+
+	.teatro-apresentacoes__filter-groups .teatro-apresentacoes__filter-field {
+		min-width: 0;
+	}
+
+	/* O painel (14–18rem) é mais largo que o filtro: na última coluna de cada
+	   card ele abre para a esquerda, para não vazar da página. */
+	.teatro-apresentacoes__section--filters:first-child .teatro-apresentacoes__filter-field:nth-child(3n) .teatro-apresentacoes__filter-panel,
+	.teatro-apresentacoes__section--filters:nth-child(2) .teatro-apresentacoes__filter-field:nth-child(3) .teatro-apresentacoes__filter-panel,
+	.teatro-apresentacoes__section--filters:nth-child(2) .teatro-apresentacoes__filter-field:nth-child(7) .teatro-apresentacoes__filter-panel {
+		inset-inline-start: auto;
+		inset-inline-end: 0;
+	}
+}
 
 .teatro-apresentacoes__filter-field {
 	position: relative;
@@ -678,6 +692,53 @@
 	outline-offset: -2px;
 }
 
+/* Conteúdo da faixa: rótulo (ou o botão do accordion, com JS) + link "Ver Item".
+   O flex fica neste wrapper, não no <th>, para não quebrar o `colspan`. */
+.teatro-apresentacoes__group-head {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+}
+
+.teatro-apresentacoes__group-head > .teatro-apresentacoes__group-label,
+.teatro-apresentacoes__group-head > .teatro-apresentacoes__group-toggle {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/* Link para a ficha do item da faixa (Peça, Companhia, Teatro); mesmo ícone de
+   `.company-accordion__link a::before` (components/css/_template-members.css). */
+.teatro-apresentacoes__group-link {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	font-size: 14px;
+	font-weight: 400;
+	color: var(--paletteColor6);
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.teatro-apresentacoes__group-link::before {
+	content: "";
+	display: inline-block;
+	width: 14px;
+	height: 14px;
+	background-image: url("../components/assets/links.svg");
+	background-size: contain;
+	background-repeat: no-repeat;
+}
+
+.teatro-apresentacoes__group-link:hover {
+	text-decoration: underline;
+}
+
+.teatro-apresentacoes__group-link:focus-visible {
+	outline: 2px solid var(--paletteColor2);
+	outline-offset: 2px;
+}
+
 
 /* ==========================================================================
    7. Rodapé
@@ -767,10 +828,6 @@
 		gap: 0.6rem;
 	}
 
-	.teatro-apresentacoes__filter-groups > .teatro-apresentacoes__section--filters:nth-child(n) {
-		flex: 1 1 100%;
-	}
-
 	.teatro-apresentacoes__filter-field {
 		flex: 0 0 auto;
 		width: 100%;
@@ -826,6 +883,12 @@
 		display: block;
 		width: 100%;
 		padding-left: 0.75rem;
+	}
+
+	/* O link "Ver Item" desce para baixo do rótulo quando não cabe. */
+	.teatro-apresentacoes__group-head {
+		flex-wrap: wrap;
+		gap: 0.35rem 0.75rem;
 	}
 
 	.teatro-apresentacoes__group-cell {

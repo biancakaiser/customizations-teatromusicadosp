@@ -505,7 +505,7 @@ final class PresentationsSchema
             ],
             'Companhia' => [
                 'companyName' => [
-                    'filters_label' => 'Nome da Companhia',
+                    'filters_label' => 'Companhia',
                     'header_label'  => 'Nome',
                     'grouped_label' => 'Companhia',
                     'count_label'   => 'Nº Companhias',
@@ -516,7 +516,7 @@ final class PresentationsSchema
                     'searchable'    => true,
                 ],
                 'companyNationality' => [
-                    'filters_label' => 'Nacionalidade da Companhia',
+                    'filters_label' => 'Nac. da Companhia',
                     'header_label'  => 'Nac.',
                     'grouped_label' => 'Nac.',
                     'type'          => $s,
@@ -536,7 +536,7 @@ final class PresentationsSchema
                     'facetable'     => true,
                 ],
                 'presentationKind' => [
-                    'filters_label' => 'Tipo de espetáculo',
+                    'filters_label' => 'Tipo',
                     'header_label'  => 'Tipo',
                     'grouped_label' => 'Tipo',
                     'type'          => $s,
